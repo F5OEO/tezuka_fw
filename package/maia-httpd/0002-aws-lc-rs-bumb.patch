@@ -1,0 +1,12 @@
+diff -ruN maia-sdr-old/maia-httpd/Cargo.toml maia-sdr-new/maia-httpd/Cargo.toml
+--- maia-sdr-old/maia-httpd/Cargo.toml	2025-10-26 13:22:21.000000000 +0200
++++ maia-sdr-new/maia-httpd/Cargo.toml	2026-12-06 14:12:44.282132221 +0200
+@@ -17,7 +17,7 @@
+ [dependencies]
+ anyhow = { version = "1.0", features = ["std"] }
+ # aws-lc-rs needs the bindgen feature to build for armv7-unknown-linux-gnueabihf
+-aws-lc-rs = { version = "1", features = ["bindgen"] }
++aws-lc-rs = { version = "1.19", features = ["bindgen"] }
+ axum = { version = "0.8", features = ["default", "ws"] }
+ axum-server = { version = "0.7.1", features = ["tls-rustls"] }
+ bytes = "1.2"
