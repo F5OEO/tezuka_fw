@@ -278,6 +278,7 @@ function ClassifierPage({ d }) {
   // the classifier daemon itself works in linear amplitude.
   useECl(() => {
     let destroyed = false;
+    let reconTimer = null;
     const host  = window._tezukaDevHost || window.location.hostname;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const toDB  = (v) => 20 * Math.log10(v > 0 ? v : 1e-10);
@@ -288,8 +289,8 @@ function ClassifierPage({ d }) {
       ws.binaryType = 'arraybuffer';
       wsRef.current = ws;
       setWsState('connecting');
-      ws.onopen  = () => setWsState('connected');
-      ws.onclose = () => { setWsState('disconnected'); if (!destroyed) setTimeout(connect, 2000); };
+      ws.onopen  = () => { if (!destroyed) setWsState('connected'); };
+      ws.onclose = () => { if (destroyed) return; setWsState('disconnected'); reconTimer = setTimeout(connect, 2000); };
       ws.onerror = () => {};
       ws.onmessage = (evt) => {
         if (!(evt.data instanceof ArrayBuffer)) return;
@@ -302,7 +303,7 @@ function ClassifierPage({ d }) {
       };
     }
     connect();
-    return () => { destroyed = true; try { wsRef.current?.close(); } catch (_) {} };
+    return () => { destroyed = true; clearTimeout(reconTimer); try { wsRef.current?.close(); } catch (_) {} };
   }, []);
 
   // Reference-match panel: overlay the live captured shape against the
