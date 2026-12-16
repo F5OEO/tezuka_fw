@@ -87,6 +87,10 @@ if [ ! -d "${BUILDROOT_DIR}" ]; then
     exit 1
 fi
 
+# libiio is overridden by BR2_EXTERNAL's package/libiio (libiio 1.0).
+# Buildroot's pkg-generic rejects two .mk files defining the same package.
+rm -f "${BUILDROOT_DIR}/package/libiio/libiio.mk"
+
 # Expand "all" and group names to their member boards. A group name is
 # checked before a literal board match since some groups are named after
 # their primary member (e.g. "fishball" itself, grouped with

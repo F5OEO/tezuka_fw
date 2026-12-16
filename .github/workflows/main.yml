@@ -215,6 +215,12 @@ jobs:
         if: steps.br-cache.outputs.cache-hit != 'true'
         run: ./getbuildroot.sh
 
+      # Remove built-in libiio .mk -- our BR2_EXTERNAL package/libiio
+      # provides libiio 1.0. Buildroot's pkg-generic rejects two .mk
+      # files defining the same package name.
+      - name: Drop built-in libiio (external override)
+        run: rm -f buildroot/package/libiio/libiio.mk
+
       # Full per-board OUTPUT_DIR. Hit -> Buildroot sees every
       # stamp_built and 'make' just re-finalises (~5min vs ~50min).
       # Single-board only: 12 x ~3 GB busts the 10 GB budget. No
