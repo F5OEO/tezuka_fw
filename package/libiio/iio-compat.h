@@ -1,5 +1,13 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /*
+ * Verbatim copy of the libiio v0.26 public iio.h, installed as
+ * include/iio.h by package/libiio/libiio.mk so old-API code compiles
+ * against the v0.26 compat shim (libiio.so.0).
+ * Shares the __IIO_H__ include guard with the 1.0 header include/iio/iio.h,
+ * so never include both in the same translation unit -- the second one is
+ * silently dropped.
+ */
+/*
  * libiio - Library for interfacing industrial I/O (IIO) devices
  *
  * Copyright (C) 2014 Analog Devices, Inc.
