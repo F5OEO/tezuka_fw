@@ -33,10 +33,10 @@ if [ ! -d "${BUILDROOT_DIR}" ]; then
     exit 1
 fi
 
-if [ -z "${BR2_EXTERNAL:-}" ]; then
-    # shellcheck source=../sourceme.first
-    source "${SCRIPT_DIR}/sourceme.first"
-fi
+# Source BR2_EXTERNAL (also drops Buildroot's built-in libiio.mk).
+# sourceme.first guards duplicate BR2_EXTERNAL additions itself.
+# shellcheck source=../sourceme.first
+source "${SCRIPT_DIR}/sourceme.first"
 
 declare -A BOARDS=()
 while IFS=$'\t' read -r _board _defconfig; do

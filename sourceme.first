@@ -2,6 +2,15 @@
 ABSOLUTE_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 unset LD_LIBRARY_PATH
 
+# The external package/libiio overrides Buildroot's built-in libiio (v1.0.0
+# instead of v0.26). Buildroot's pkg-generic rejects two .mk files defining
+# the same package, so drop the built-in one whenever the tree is present.
+# Doing this here keeps every entry point working on a fresh checkout
+# (build.sh, fastbuild.sh, tools/check_defconfig_symbols.sh, manual make).
+if [ -d "${ABSOLUTE_PATH}/buildroot" ]; then
+	rm -f "${ABSOLUTE_PATH}/buildroot/package/libiio/libiio.mk"
+fi
+
 # CMake 4.x (Buildroot's own host-cmake, bumped as part of the Buildroot
 # 2026.05.2 update) hard-errors on any CMakeLists.txt with an old
 # cmake_minimum_required() floor instead of just warning, per README's

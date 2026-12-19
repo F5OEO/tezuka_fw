@@ -45,11 +45,10 @@ shift $((OPTIND - 1))
 
 [ $# -eq 0 ] && usage
 
-# Source BR2_EXTERNAL if not already set
-if [ -z "${BR2_EXTERNAL:-}" ]; then
-    # shellcheck source=sourceme.first
-    source "${SCRIPT_DIR}/sourceme.first"
-fi
+# Source BR2_EXTERNAL (also drops Buildroot's built-in libiio.mk).
+# sourceme.first guards duplicate BR2_EXTERNAL additions itself.
+# shellcheck source=sourceme.first
+source "${SCRIPT_DIR}/sourceme.first"
 
 # Verify buildroot exists
 if [ ! -d "${BUILDROOT_DIR}" ]; then
