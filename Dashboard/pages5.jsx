@@ -254,7 +254,7 @@ function RadioPage({ d }) {
               setCenterFreq(v);
               if (listenFreq < v - halfBW || listenFreq > v + halfBW) setListenFreq(v);
             }}
-            digits={9}
+            digits={10}
           />
         </Field>
         <Field label="Sample rate">
@@ -269,7 +269,7 @@ function RadioPage({ d }) {
             onChange={setListenFreq}
             min={centerFreq - halfBW}
             max={centerFreq + halfBW}
-            digits={9}
+            digits={10}
           />
         </Field>
         <Field label="">
