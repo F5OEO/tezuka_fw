@@ -33,6 +33,12 @@
 			gpios = <&gpio0 7 0>;
 			linux,default-trigger = "heartbeat";
 		};
+		led1 {
+			/* EMIO 26, EXT_IO connector JP5 pin 3 (ext_io1_p, 1.8 V) */
+			label = "ptt";
+			gpios = <&gpio0 80 0>;
+			default-state = "off";
+		};
 	};
 
 	gpio_keys {
