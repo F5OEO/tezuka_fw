@@ -1,0 +1,9 @@
+[submodule "fpga/adi-hdl"]
+	path = fpga/adi-hdl
+	url = https://github.com/analogdevicesinc/hdl
+[submodule "fpga/XilinxUnisimLibrary"]
+	path = fpga/XilinxUnisimLibrary
+	url = https://github.com/Xilinx/XilinxUnisimLibrary/
+[submodule "fpga/dvb_fpga"]
+	path = fpga/dvb_fpga
+	url = https://github.com/OpenResearchInstitute/dvb_fpga
