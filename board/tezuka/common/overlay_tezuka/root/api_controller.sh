@@ -589,7 +589,7 @@ dump_data () {
     local xraw xoff; rd "${xadc_folder}in_temp0_raw"; xraw=$REPLY; rd "${xadc_folder}in_temp0_offset"; xoff=$REPLY
     [ "$xraw" != "n/a" ] && fpga_raw=$(( (xraw + xoff) * 123 ))
   fi
-  [ "$fpga_raw" != "n/a" ] && publish "main/fpga_temp" $(( fpga_raw / 1000 - 20 ))
+  [ "$fpga_raw" != "n/a" ] && publish "main/fpga_temp" $(( fpga_raw / 1000 ))
 
   local uptime_s; read -r uptime_s _ < /proc/uptime
   publish "main/uptime" "${uptime_s%%.*}"
