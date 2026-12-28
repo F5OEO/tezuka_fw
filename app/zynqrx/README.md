@@ -2,7 +2,9 @@
 
 DVB-S and DVB-S2 demodulator for 32-bit ARM (Zynq, 2x Cortex-A9 + NEON). Command line only, no dependencies beyond the C++ standard library and pthreads.
 
-Taken from [OnAir](../OnAir) (branch `dvb-arm`, commit 444d411) and cut down to the DVB-S/S2 receiver, so it builds on its own. GPL-3.0 like OnAir (see `LICENSE`).
+Taken from [OnAir](https://github.com/adswill/OnAir) (branch `dvb-arm`, commit 444d411) and cut down to the DVB-S/S2 receiver, so it builds on its own. GPL-3.0 like OnAir (see `LICENSE`).
+
+Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 ## Build
 
