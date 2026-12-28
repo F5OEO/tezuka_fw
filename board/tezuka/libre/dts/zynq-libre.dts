@@ -38,7 +38,8 @@
 
 		led2 {
 			label = "ptt";
-			gpios = <&gpio0 74 0>;
+			/* EMIO 22 = gpio_ext0, the only EMIO pins routed on libre are 22 to 25 */
+			gpios = <&gpio0 76 0>;
 			default-state = "off";
 		};
 	};
