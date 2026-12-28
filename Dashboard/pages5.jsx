@@ -258,7 +258,7 @@ function RadioPage({ d }) {
           />
         </Field>
         <Field label="Sample rate">
-          <FreqTuner value={sampleRate} onChange={(v) => { d.publish('rx/sampling', String(v)); setSampleRate(v); }} digits={7} />
+          <FreqTuner value={sampleRate} onChange={(v) => { d.publish('rx/sampling', String(v)); setSampleRate(v); }} digits={8} />
         </Field>
       </Card>
 
