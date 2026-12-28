@@ -90,15 +90,21 @@ function RadioPage({ d }) {
     // Transfers.stopStream() can unblock and radio.stop() completes.
     // Without this, the two parallel reads block forever (no more data arrives)
     // and radio.stop() / stopStream() never return.
-    if (push) try { await push.close(); } catch (_) {}
-
-    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
-    if (r) await r.stop();
-    if (publishOff) d.publish('system/iqtape', 'off');
-    setActiveRate(null);
-    setStatus('idle');
-    setMsg('');
-    setAudioPower(null);
+    // Bounded waits, and the UI state is reset in finally: a close() or
+    // stop() that throws or never returns used to leave the page busy, so
+    // Stop had to be pressed a second time (#542).
+    const bounded = (p) => Promise.race([p, new Promise((res) => setTimeout(res, 2000))]);
+    try {
+      if (push) try { await bounded(push.close()); } catch (_) {}
+      if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
+      if (r) try { await bounded(r.stop()); } catch (_) {}
+    } finally {
+      if (publishOff) d.publish('system/iqtape', 'off');
+      setActiveRate(null);
+      setStatus('idle');
+      setMsg('');
+      setAudioPower(null);
+    }
   }, [d]);
 
   // ── WebSocket connect (with auto-reconnect while active) ─────────────────
