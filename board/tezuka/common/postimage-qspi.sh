@@ -8,7 +8,7 @@ BOARD_DIR="$2"
 dfu_suffix="$HOST_DIR/bin/dfu-suffix"
 
 DEVICE_VID=0x0456
-DEVICE_PID=0xb673
+DEVICE_PID=0xb674
 
 # Buildroot's host-bootgen (xilinx_v2025.2) may be broken.
 # Test it, fall back to system bootgen if needed.
