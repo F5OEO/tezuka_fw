@@ -189,13 +189,14 @@ index ea1bf83..c8373fb 100644
      }
      Ok(())
  }
-@@ -47,7 +124,9 @@ async fn ddc_config(state: &AppState) -> Result<Json<DDCConfig>, JsonError> {
+@@ -47,7 +124,10 @@ async fn ddc_config(state: &AppState) -> Result<Json<DDCConfig>, JsonError> {
          .ad9361_samp_rate()
          .await
          .map_err(JsonError::server_error)?;
 -    Ok(Json(state.ip_core().lock().unwrap().ddc_config(samp_rate)))
 +    let mut config = state.ip_core().lock().unwrap().ddc_config(samp_rate);
-+    config.routing = Some(ddc_routing().map_err(JsonError::server_error)?);
++    // Unknown rather than an error: clients such as zynqrx need this GET.
++    config.routing = ddc_routing().ok();
 +    Ok(Json(config))
  }
  
