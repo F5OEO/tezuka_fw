@@ -36,16 +36,10 @@ sed -i s/##UBOOT_VERSION##/${UBOOT_VERS}/g "${BINARIES_DIR}/msd/LICENSE.html"
 
 BR_VERSION=$(sed -n 's/^VERSION_ID=//p' "${TARGET_DIR}/etc/os-release" 2>/dev/null)
 
-# FPGA bitstream version — look up board name from boards.json then read bit.txt
-_defconfig=$(basename "$(grep '^BR2_DEFCONFIG' "${BR2_CONFIG}" | cut -d= -f2 | tr -d '"')")
-_board=$(python3 -c "
-import json, sys
-try:
-    d = json.load(open('${BOARD_DIR}/../../../boards.json'))
-    r = [b['board'] for b in d if b.get('defconfig') == '${_defconfig}']
-    print(r[0] if r else '')
-except: pass
-" 2>/dev/null)
+# FPGA bitstream version: read next to the .xsa that board-fpga uses. The
+# boards.json name is not always the bitstream directory (fishball ->
+# fishball7010), so take the directory from BR2_PACKAGE_BOARD_FPGA_BOARD.
+_board=$(grep '^BR2_PACKAGE_BOARD_FPGA_BOARD=' "${BR2_CONFIG}" | cut -d= -f2 | tr -d '"')
 # maia-sdr's `make install` writes <project>.version next to <project>.xsa
 # (e.g. "maia-sdr 9c1cd646a1 pluto vivado v2023.2"); older trees had maia-iio/bit.txt.
 _fpga_project=$(grep '^BR2_PACKAGE_BOARD_FPGA_PROJECT=' "${BR2_CONFIG}" | cut -d= -f2 | tr -d '"')
