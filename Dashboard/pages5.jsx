@@ -317,7 +317,7 @@ function RadioPage({ d }) {
           background: 'rgba(220,160,40,0.15)', color: '#fa0',
           fontSize: '0.78rem', fontFamily: 'monospace',
         }}>
-          ⚠ Sample rate changed ({(activeRate/1e6).toFixed(3)} → {(mqttRate/1e6).toFixed(3)} Msps) — restart to apply
+          ⚠ Sample rate changed ({(activeRate/1e6).toFixed(3)} → {(mqttRate/1e6).toFixed(3)} Msps): press Stop, then Play to apply
         </div>
       )}
 
