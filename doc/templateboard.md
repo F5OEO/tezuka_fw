@@ -125,7 +125,7 @@ Directory: `maia-hdl/projects/boards/pciesdr7010/` — clone from
   reused for FSBL-DDR-init reference).
 - `u-boot-config/board_frag.config`: identical, no diff seen between
   fishball7010/7020's — copy as-is.
-- `uboot-env.txt`, `bitstream/fsbl.elf`, `bitstream/tezuka.xsa`:
+- `bitstream/fsbl.elf`, `bitstream/tezuka.xsa`:
   populated from the FPGA build (§1).
 - No `genimage-boot.cfg` needed unless fishball7010's is board-specific
   (check content — if generic, common/ handles it already).
