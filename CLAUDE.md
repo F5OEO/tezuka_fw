@@ -91,22 +91,24 @@ Boot process: FSBL → U-Boot → Linux (ADI kernel fork) → rootfs (cpio.xz ra
 
 ### FPGA bitstream management
 
-Bitstreams are binary blobs stored in git at `board/tezuka/<board>/bitstream/tezuka.xsa` (named after `BR2_PACKAGE_BOARD_FPGA_PROJECT`), next to a one-line `tezuka.version` recording the maia-sdr commit and Vivado version that built it. The `board-fpga` package extracts `system_top.bit` from the `.xsa` zip during build, and `post-build.sh` copies the `.version` line into `/opt/VERSIONS` as `fpga ...`.
+Bitstreams are binary blobs stored in git at `board/tezuka/<board>/bitstream/tezuka.xsa` (named after `BR2_PACKAGE_BOARD_FPGA_PROJECT`), next to a one-line `tezuka.version` recording the source commit and Vivado version that built it. The `board-fpga` package extracts `system_top.bit` from the `.xsa` zip during build, and `post-build.sh` copies the `.version` line into `/opt/VERSIONS` as `fpga ...`.
 
-Updated bitstreams are built from a separate project, the user's `maia-sdr` fork, checked out at `/home/hp-z2-dev/prog/maia-sdr` (origin: `F5OEO/maia-sdr`, upstream: `maia-sdr/maia-sdr`).
+The FPGA sources are in `fpga/` (Amaranth cores, IP packaging, Vivado projects; imported with their history from `maia-sdr/maia-hdl` by `git subtree`, see `fpga/CLAUDE.md`). Its submodules (`fpga/adi-hdl`, `fpga/dvb_fpga`, `fpga/XilinxUnisimLibrary`) are only needed to build bitstreams: the firmware build never reads `fpga/`.
 
 ```bash
-# In the maia-sdr checkout
-source /home/hp-z2-dev/prog/maia-sdr/sourceme.first   # Vivado 2023.1, oss-cad-suite PATH, ADI_IGNORE_VERSION_CHECK
+git submodule update --init fpga/adi-hdl fpga/dvb_fpga
+source fpga/sourceme2025.first   # Vivado 2025.2, oss-cad-suite PATH, ADI_IGNORE_VERSION_CHECK
 
 # Build bitstreams for all boards
-make -C /home/hp-z2-dev/prog/maia-sdr/maia-hdl/projects
+make -C fpga/projects
 
 # Build a single board
-cd /home/hp-z2-dev/prog/maia-sdr/maia-hdl/projects/tezuka && PROJECT_NAME=<board> make all
+make -C fpga/projects/tezuka PROJECT_NAME=<board> all
 ```
 
-Before the first build in a fresh checkout (and after any `git submodule update`), run `make -C /home/hp-z2-dev/prog/maia-sdr/maia-hdl patch-dvb_fpga`: it applies `padding_ok.patch` and `remove_inline_config_adapter.patch` to the `dvb_fpga` submodule. Without them the DVB-S2 encoder does not understand the 0xB8 + MODCOD header pluto_stream puts before each BBFRAME: the bitstream builds and RX works, but TX sends a carrier nobody can decode (Minitioune stays red).
+maia-httpd, maia-kmod and maia-wasm still come from the `maia-sdr` fork (packages pinned to a version). The `maia_sdr.py` register map in `fpga/maia_hdl/` is an interface with maia-httpd: a register change now spans this repo and maia-sdr (SVD and maia-pac).
+
+Before the first build in a fresh checkout (and after any `git submodule update`), run `make -C fpga patch-dvb_fpga`: it applies `padding_ok.patch` and `remove_inline_config_adapter.patch` to the `dvb_fpga` submodule. Without them the DVB-S2 encoder does not understand the 0xB8 + MODCOD header pluto_stream puts before each BBFRAME: the bitstream builds and RX works, but TX sends a carrier nobody can decode (Minitioune stays red).
 
 Always pass the `all` target explicitly (`make all`, not bare `make`) — the Makefile's implicit default target only builds the Vivado project (`build_project`), it does not build `ip_cores` first or run `install` to copy the `.xsa` out. `make all` runs `ip_cores build_project install` in that order and copies `<board>.sdk/system_top.xsa` straight into `board/tezuka/<board>/bitstream/tezuka.xsa` in this repo, and writes `tezuka.version` next to it (`DEST` in the Makefile; override it with `make all PROJECT_NAME=<board> DEST=...` for another checkout), so no manual copy step is needed afterward. Then test it:
 
@@ -119,10 +121,10 @@ Use the `output/<board>` wrapper Makefile: with `make -C buildroot O=output/<boa
 
 #### Adding a new board's FPGA project
 
-A new board needs, in the maia-sdr checkout:
-- `maia-hdl/projects/tezuka/system_project.tcl`: a `switch` case setting `p_device` (e.g. `xc7z010clg400-1`).
-- `maia-hdl/projects/tezuka/system_bd.tcl`: a matching `switch` case (even if empty) setting any board flags it needs (`lvds`, `vctcxo`, `txfir`, `dac_dds`, `dvb`, `uartlite` — see existing boards for what each enables); a board with no case here falls through to `default` and aborts with "project name not recognized".
-- `maia-hdl/projects/boards/<board>/`: `ps7.tcl` (PS7 IP config — DDR/UART/USB/SD/ENET/etc.), `ports.tcl` (board-specific block-design ports/IP instances), `system_top.v` (top-level Verilog port list matching `ports.tcl`), `system_constr.xdc` (pin LOCs/IOSTANDARDs + timing constraints). Clone the closest existing board electrically and adjust pin-by-pin from the schematic — `boards/plutoskyr2` is the reference for RGMII-over-EMIO (PL-pin-attached Ethernet PHY, vs. the `MIO 16..27` PS-pin attachment every other board uses).
+A new board needs, in `fpga/`:
+- `projects/tezuka/system_project.tcl`: a `switch` case setting `p_device` (e.g. `xc7z010clg400-1`).
+- `projects/tezuka/system_bd.tcl`: a matching `switch` case (even if empty) setting any board flags it needs (`lvds`, `vctcxo`, `txfir`, `dac_dds`, `dvb`, `uartlite` — see existing boards for what each enables); a board with no case here falls through to `default` and aborts with "project name not recognized".
+- `projects/boards/<board>/`: `ps7.tcl` (PS7 IP config — DDR/UART/USB/SD/ENET/etc.), `ports.tcl` (board-specific block-design ports/IP instances), `system_top.v` (top-level Verilog port list matching `ports.tcl`), `system_constr.xdc` (pin LOCs/IOSTANDARDs + timing constraints). Clone the closest existing board electrically and adjust pin-by-pin from the schematic — `boards/plutoskyr2` is the reference for RGMII-over-EMIO (PL-pin-attached Ethernet PHY, vs. the `MIO 16..27` PS-pin attachment every other board uses).
 
 ### DATV backend (pluto-ori-ps)
 

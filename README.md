@@ -183,6 +183,15 @@ CMAKE_POLICY_VERSION_MINIMUM=3.5 make
 ### Result
 All materials are in buildroot/output/images
 
+### FPGA bitstreams
+The prebuilt bitstream of each board is `board/tezuka/<board>/bitstream/tezuka.xsa`. Its sources (Amaranth cores based on Maia SDR, ADI AD9361 reference design, Vivado projects for every board) are in `fpga/`. Rebuilding a bitstream needs Vivado 2025.2:
+
+```bash
+git submodule update --init fpga/adi-hdl fpga/dvb_fpga
+make -C fpga patch-dvb_fpga
+make -C fpga/projects/tezuka PROJECT_NAME=<board> all   # copies the new .xsa into board/tezuka/<board>/bitstream
+```
+
 # Credits
 - Daniel Estévez for incredible maia-sdr project (https://maia-sdr.org/)
 - Gwenhael Goavec-Merou for inspiration https://github.com/oscimp/PlutoSDR
