@@ -152,7 +152,8 @@ set_property -dict {PACKAGE_PIN Y19  IOSTANDARD LVCMOS33} [get_ports i_clk]
 # ═══════════════════════════════════════════════════════════════════════════════
 set_property  -dict {PACKAGE_PIN  Y18   IOSTANDARD LVCMOS25} [get_ports ext_io0]
 
-set_property  -dict {PACKAGE_PIN  K19   IOSTANDARD LVCMOS25} [get_ports {ext_io1_p}]
+# ext_io1_p is the PTT output (gpio 80); pull-down keeps PTT off until the PL is configured
+set_property  -dict {PACKAGE_PIN  K19   IOSTANDARD LVCMOS25 PULLTYPE PULLDOWN} [get_ports {ext_io1_p}]
 set_property  -dict {PACKAGE_PIN  K20   IOSTANDARD LVCMOS25} [get_ports {ext_io1_n}]
 set_property  -dict {PACKAGE_PIN  L18   IOSTANDARD LVCMOS25} [get_ports {ext_io2_p}]
 set_property  -dict {PACKAGE_PIN  L19   IOSTANDARD LVCMOS25} [get_ports {ext_io2_n}]

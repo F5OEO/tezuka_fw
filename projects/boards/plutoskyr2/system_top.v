@@ -107,7 +107,10 @@ module system_top (
   output          pll_clk,
   output          pll_mosi,
   input           pll_muxout,
-  input           i_clk
+  input           i_clk,
+
+  // EXT_IO connector JP5 pin 3: PTT, Linux gpio 80 (EMIO 26), as fishball
+  output          ext_io1_p
  
   
 
@@ -150,15 +153,15 @@ module system_top (
   assign gpio_i[32:31] = gpio_o[32:31];
   
  
+  assign gpio_i[25:22] = gpio_o[25:22];
+
 ad_iobuf #(
-    .DATA_WIDTH(26)
+    .DATA_WIDTH(15)
   ) i_iobuf (
-    .dio_t ({gpio_t[26:22],gpio_t[13:0]}),
-    .dio_i ({gpio_o[26:22],gpio_o[13:0]}),
-    .dio_o ({gpio_i[26:22],gpio_i[13:0]}),
-    .dio_p ({ 
-              
-              
+    .dio_t ({gpio_t[26],gpio_t[13:0]}),
+    .dio_i ({gpio_o[26],gpio_o[13:0]}),
+    .dio_o ({gpio_i[26],gpio_i[13:0]}),
+    .dio_p ({ ext_io1_p,          // 26: PTT
               gpio_resetb,        // 13:13
               gpio_en_agc,        // 12:12
               gpio_ctl,           // 11: 8
