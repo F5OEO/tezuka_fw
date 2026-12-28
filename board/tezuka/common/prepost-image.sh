@@ -46,7 +46,10 @@ if [ ! -s "$BIN_DIR/Image" ]; then
 fi
 # Where the kernel build left its own uncompressed Image, the extracted one
 # must be identical to it.
-for KBUILD_IMAGE in "$BUILD_DIR"/linux-*/arch/arm/boot/Image; do
+# Only the configured kernel: a linux-* directory left by an earlier version
+# would make the comparison fail.
+LINUX_VERSION=$(sed -n 's/^BR2_LINUX_KERNEL_VERSION="\(.*\)"$/\1/p' "$BR2_CONFIG")
+for KBUILD_IMAGE in "$BUILD_DIR/linux-${LINUX_VERSION}/arch/arm/boot/Image"; do
     if [ -f "$KBUILD_IMAGE" ] && ! cmp -s "$KBUILD_IMAGE" "$BIN_DIR/Image"; then
         echo "ERROR: kernel Image extracted from zImage differs from $KBUILD_IMAGE" >&2
         exit 1
