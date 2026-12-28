@@ -135,14 +135,15 @@ function RadioAstronomyPage({ d }) {
       setCalOn(false);
     }
 
+    let reconTimer = null;
     function connect() {
       if (destroyed) return;
       const ws = new WebSocket(`${proto}//${host}/waterfall`);
       ws.binaryType = 'arraybuffer';
       wsRef.current = ws;
       setWsState('connecting');
-      ws.onopen  = () => setWsState('connected');
-      ws.onclose = () => { setWsState('disconnected'); if (!destroyed) setTimeout(connect, 2000); };
+      ws.onopen  = () => { if (!destroyed) setWsState('connected'); };
+      ws.onclose = () => { if (destroyed) return; setWsState('disconnected'); reconTimer = setTimeout(connect, 2000); };
       ws.onerror = () => {};
       ws.onmessage = (evt) => {
         if (!(evt.data instanceof ArrayBuffer) || holdRef.current) return;
@@ -216,7 +217,7 @@ function RadioAstronomyPage({ d }) {
       };
     }
     connect();
-    return () => { destroyed = true; try { wsRef.current?.close(); } catch (_) {} };
+    return () => { destroyed = true; clearTimeout(reconTimer); try { wsRef.current?.close(); } catch (_) {} };
   }, []);
 
   // Retuning invalidates any captured background — a reference taken at a

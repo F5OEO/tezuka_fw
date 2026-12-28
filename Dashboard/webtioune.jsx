@@ -149,8 +149,8 @@ function useWaterfallFeed() {
       if (destroyed) return;
       ws = new WebSocket(`${proto}//${host}/waterfall`);
       ws.binaryType = 'arraybuffer';
-      ws.onopen = () => setInfo((i) => ({ ...i, state: 'live' }));
-      ws.onclose = () => { frame.current = null; setInfo((i) => ({ ...i, state: 'offline' })); if (!destroyed) timer = setTimeout(connect, 2000); };
+      ws.onopen = () => { if (!destroyed) setInfo((i) => ({ ...i, state: 'live' })); };
+      ws.onclose = () => { frame.current = null; if (destroyed) return; setInfo((i) => ({ ...i, state: 'offline' })); timer = setTimeout(connect, 2000); };
       ws.onerror = () => {};
       ws.onmessage = (evt) => {
         if (!(evt.data instanceof ArrayBuffer)) {
