@@ -85,7 +85,7 @@ cp "$BIN_DIR/uboot-env.bin" "$BIN_DIR/uboot-env.bin.tmp"
 "$dfu_suffix" -a "$BIN_DIR/uboot-env.bin.tmp" -v "$DEVICE_VID" -p "$DEVICE_PID"
 mv "$BIN_DIR/uboot-env.bin.tmp" "$BIN_DIR/uboot-env.dfu"
 
-cp "$BIN_DIR/boot.dfu" "$BIN_DIR/boot.frm" "$BIN_DIR/pluto.dfu" "$BIN_DIR/pluto.frm" $QSPIDIR
+cp "$BIN_DIR/boot.dfu" "$BIN_DIR/boot.frm" "$BIN_DIR/pluto.dfu" "$BIN_DIR/pluto.frm" "$BIN_DIR/uboot-env.dfu" $QSPIDIR
 
 # JTAG: strip u-boot.elf for the recovery bundle. Locate the cross strip by
 # glob rather than hardcoding a toolchain prefix -- $HOST_DIR/bin/*-strip is
