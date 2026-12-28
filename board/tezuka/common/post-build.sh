@@ -3,6 +3,21 @@ set -e
 
 BOARD_DIR="$(dirname "$0")"
 
+# Every kernel patch kept in the tree must have been applied. Patches live in
+# a directory named after the kernel version (BR2_LINUX_KERNEL_PATCH): when
+# the kernel moves, a patch left in an old directory is silently skipped
+# (#458).
+APPLIED="${BUILD_DIR}/linux-custom/.applied_patches_list"
+if [ -f "${APPLIED}" ]; then
+	for p in $(find "${BOARD_DIR}/patches/linux" -name '*.patch' | sort); do
+		grep -q "/$(basename "${p}")\$" "${APPLIED}" && continue
+		echo "ERROR: kernel patch not applied: ${p}" >&2
+		echo "       move it to the directory set by BR2_LINUX_KERNEL_PATCH," >&2
+		echo "       or rebuild the kernel if it was added after: make linux-dirclean" >&2
+		exit 1
+	done
+fi
+
 grep -q mtd2 "${TARGET_DIR}/etc/fstab" || echo "mtd2 /mnt/jffs2 jffs2 rw,noatime 0 0" >> "${TARGET_DIR}/etc/fstab"
 
 # Prepare LICENSE.html
