@@ -21,8 +21,8 @@ LIB_DEPS += axi_dmac
 LIB_DEPS += util_pack/util_cpack2
 LIB_DEPS += util_pack/util_upack2
 
-#DEST = ../../../../tezuka_fw/board/tezuka/$(PROJECT_NAME)/bitstream
-DEST = /media/hp-z2-dev/Variste/Doc/prog/tezuka_fw/board/tezuka/$(PROJECT_NAME)/bitstream
+# install copies the .xsa into the firmware tree of this repository
+DEST = $(abspath $(CURDIR)/../../../board/tezuka/$(PROJECT_NAME)/bitstream)
 include ../../adi-hdl/projects/scripts/project-xilinx.mk
 
 build_project: $(PROJECT_NAME).xpr
