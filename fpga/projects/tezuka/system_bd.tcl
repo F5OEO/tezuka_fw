@@ -17,6 +17,7 @@ switch -glob -- $project_name {
         set txfir "txfir"
         set dac_dds "dac_dds"
         set dvb "dvb"
+        set symfront "symfront"
     }
     "e200" 
     {
@@ -24,6 +25,7 @@ switch -glob -- $project_name {
         set txfir "txfir"
         set dac_dds "dac_dds"
         set dvb "dvb"
+        set symfront "symfront"
     }
     "libre" {
         set lvds "lvds"
@@ -32,6 +34,7 @@ switch -glob -- $project_name {
         set txfir "txfir"
         set dac_dds "dac_dds"
         set dvb "dvb"
+        set symfront "symfront"
     }
     "pluto" {
         
@@ -63,6 +66,7 @@ switch -glob -- $project_name {
     "signalsdrpro" {
         set dvb "dvb"
         set txfir "txfir"
+        set symfront "symfront"
         set dac_dds "dac_dds"
     }
     "nano" {
@@ -73,6 +77,7 @@ switch -glob -- $project_name {
        set txfir "txfir"
        set dac_dds "dac_dds"
        set dvb "dvb"
+       set symfront "symfront"
     }
     "pciesdr7010" {
         set lvds "lvds"
