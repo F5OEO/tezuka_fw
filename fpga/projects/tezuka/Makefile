@@ -23,6 +23,11 @@ LIB_DEPS += util_pack/util_upack2
 
 # install copies the .xsa into the firmware tree of this repository
 DEST = $(abspath $(CURDIR)/../../../board/tezuka/$(PROJECT_NAME)/bitstream)
+# Next to the .xsa, install a one-line .version file read by post-build.sh
+# for /opt/VERSIONS, e.g. tezuka_fw v0.3.24-265-g10bbb96787 plutoskyr2 vivado v2026.2
+# -dirty means uncommitted changes to tracked files under fpga/ (the patched
+# dvb_fpga submodule and untracked build outputs do not count).
+FPGA_DIR = $(abspath $(CURDIR)/../..)
 include ../../adi-hdl/projects/scripts/project-xilinx.mk
 
 build_project: $(PROJECT_NAME).xpr
@@ -37,6 +42,9 @@ clean:
 
 install:
 	bash -c "mkdir -p $(DEST) && cp -f $(PROJECT_NAME).sdk/system_top.xsa $(DEST)/$(notdir $(CURDIR)).xsa"
+	@d=$$(git describe --always --abbrev=10); \
+	[ -z "$$(git status --porcelain -uno --ignore-submodules=dirty -- $(FPGA_DIR))" ] || d=$$d-dirty; \
+	echo "tezuka_fw $$d $(PROJECT_NAME) vivado $$(vivado -version 2>/dev/null | head -1 | cut -d' ' -f2)" > $(DEST)/$(notdir $(CURDIR)).version
 # FSBL will be done with embeddedsw later by buildroot 	
 #	bash -c "rm -rf build"
 #	bash -c "xsct create_fsbl_project.tcl $(PROJECT_NAME)"
