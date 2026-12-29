@@ -96,21 +96,23 @@ Bitstreams are binary blobs stored in git at `board/tezuka/<board>/bitstream/tez
 The FPGA sources are in `fpga/` (Amaranth cores, IP packaging, Vivado projects; imported with their history from `maia-sdr/maia-hdl` by `git subtree`, see `fpga/CLAUDE.md`). Its submodules (`fpga/adi-hdl`, `fpga/dvb_fpga`, `fpga/XilinxUnisimLibrary`) are only needed to build bitstreams: the firmware build never reads `fpga/`.
 
 ```bash
-git submodule update --init fpga/adi-hdl fpga/dvb_fpga
+git submodule update --init --recursive fpga/adi-hdl fpga/dvb_fpga   # dvb_fpga has nested submodules (third_party/)
 source fpga/sourceme.first       # Vivado 2026.2, oss-cad-suite PATH, ADI_IGNORE_VERSION_CHECK
 
 # Build bitstreams for all boards
 make -C fpga/projects
 
 # Build a single board
-make -C fpga/projects/tezuka PROJECT_NAME=<board> all
+PROJECT_NAME=<board> make -C fpga/projects/tezuka all   # environment variable, not a make argument
 ```
 
 maia-httpd, maia-kmod and maia-wasm still come from the `maia-sdr` fork (packages pinned to a version). The `maia_sdr.py` register map in `fpga/maia_hdl/` is an interface with maia-httpd: a register change now spans this repo and maia-sdr (SVD and maia-pac).
 
 Before the first build in a fresh checkout (and after any `git submodule update`), run `make -C fpga patch-dvb_fpga`: it applies `padding_ok.patch` and `remove_inline_config_adapter.patch` to the `dvb_fpga` submodule. Without them the DVB-S2 encoder does not understand the 0xB8 + MODCOD header pluto_stream puts before each BBFRAME: the bitstream builds and RX works, but TX sends a carrier nobody can decode (Minitioune stays red).
 
-Always pass the `all` target explicitly (`make all`, not bare `make`) — the Makefile's implicit default target only builds the Vivado project (`build_project`), it does not build `ip_cores` first or run `install` to copy the `.xsa` out. `make all` runs `ip_cores build_project install` in that order and copies `<board>.sdk/system_top.xsa` straight into `board/tezuka/<board>/bitstream/tezuka.xsa` in this repo, and writes `tezuka.version` next to it (`DEST` in the Makefile; override it with `make all PROJECT_NAME=<board> DEST=...` for another checkout), so no manual copy step is needed afterward. Then test it:
+Always pass the `all` target explicitly (`make all`, not bare `make`) — the Makefile's implicit default target only builds the Vivado project (`build_project`), it does not build `ip_cores` first or run `install` to copy the `.xsa` out. `make all` runs `ip_cores build_project install` in that order and copies `<board>.sdk/system_top.xsa` straight into `board/tezuka/<board>/bitstream/tezuka.xsa` in this repo, and writes `tezuka.version` next to it (`DEST` in the Makefile), so no manual copy step is needed afterward. Then test it:
+
+Pass `PROJECT_NAME` (and anything else) through the environment, never as a make argument: the ADI `project-xilinx.mk` turns every command-line variable into a parameter build directory (`PROJECTNAME<board>/`), and the flow then fails at `open_bd_design` with `Cannot read block design file`. `fpga/projects/Makefile` already does `export PROJECT_NAME=<board>`.
 
 ```bash
 make -C output/<board> board-fpga-reconfigure   # re-extract system_top.bit into BINARIES_DIR

@@ -17,7 +17,7 @@ source sourceme2025.first   # same with Vivado 2025.2
 
 Verilog generation and the cocotb tests need `yosys` on `PATH`, which these scripts provide. The pure Amaranth tests do not need Vivado.
 
-Submodules: `adi-hdl` (projects), `XilinxUnisimLibrary` (several cocotb tests), `dvb_fpga` (DVB-S2 encoder, needed by boards that enable `dvb`). Local changes to `dvb_fpga` are kept as patches in `patches/dvb_fpga/`, not committed in the submodule; after a submodule update run `make patch-dvb_fpga`.
+Submodules: `adi-hdl` (projects), `XilinxUnisimLibrary` (several cocotb tests), `dvb_fpga` (DVB-S2 encoder, needed by boards that enable `dvb`). Local changes to `dvb_fpga` are kept as patches in `patches/dvb_fpga/`, not committed in the submodule; after a submodule update run `make patch-dvb_fpga`. `dvb_fpga` has nested submodules (`third_party/hdl_string_format`, `third_party/fpga_cores` and its own `dependencies/hdl_string_format`): init it with `--recursive`, or Vivado stops in `add_dvbs2_files` with `no files matched glob pattern ...str_format_pkg.vhd`.
 
 ## Commands
 
@@ -45,7 +45,7 @@ make -C ip/symfront
 make -C ip/maia-sdr maia_iio_lite                              # one config
 
 # Full bitstream for one board / for all boards listed in projects/Makefile
-make -C projects/tezuka PROJECT_NAME=fishball7020
+PROJECT_NAME=fishball7020 make -C projects/tezuka   # environment, not a make argument (see Pitfalls)
 make -C projects
 ```
 
@@ -118,3 +118,4 @@ AXI-Lite addresses (software depends on them):
 - Two files define module `cs12_8mux`: the build uses `cs12_cs8mux.v`, not `cs12_8mux.v`. Likewise `mux_enable` comes from `mux_enable.v`, not `mux_enable_clk.v`.
 - The working tree has many experimental variants (`* copy*`, `*_nofifo.tcl`, `*_OK*`, `topfft256.py`...). Check what `system_bd.tcl` sources or what an `ip/*/Makefile` runs before editing a file.
 - `hold_fix.tcl` runs `route_design` a second time on purpose, as a workaround for a Vivado 2025 hold-fixing bug.
+- Pass `PROJECT_NAME` through the environment, not as a make argument: `project-xilinx.mk` turns any command-line variable into a parameter build directory (`PROJECTNAME<board>/`) and `xilinx_init.tcl` then fails at `open_bd_design`.

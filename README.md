@@ -188,9 +188,9 @@ The prebuilt bitstream of each board is `board/tezuka/<board>/bitstream/tezuka.x
 
 ```bash
 source fpga/sourceme.first
-git submodule update --init fpga/adi-hdl fpga/dvb_fpga
+git submodule update --init --recursive fpga/adi-hdl fpga/dvb_fpga
 make -C fpga patch-dvb_fpga
-make -C fpga/projects/tezuka PROJECT_NAME=<board> all   # copies the new .xsa into board/tezuka/<board>/bitstream
+PROJECT_NAME=<board> make -C fpga/projects/tezuka all   # copies the new .xsa into board/tezuka/<board>/bitstream
 ```
 
 # Credits
