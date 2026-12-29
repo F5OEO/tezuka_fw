@@ -97,7 +97,7 @@ The FPGA sources are in `fpga/` (Amaranth cores, IP packaging, Vivado projects; 
 
 ```bash
 git submodule update --init fpga/adi-hdl fpga/dvb_fpga
-source fpga/sourceme2025.first   # Vivado 2025.2, oss-cad-suite PATH, ADI_IGNORE_VERSION_CHECK
+source fpga/sourceme.first       # Vivado 2026.2, oss-cad-suite PATH, ADI_IGNORE_VERSION_CHECK
 
 # Build bitstreams for all boards
 make -C fpga/projects

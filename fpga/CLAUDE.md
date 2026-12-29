@@ -11,8 +11,8 @@ The git root is the parent directory (`tezuka_fw`). `maia-httpd`, `maia-kmod` an
 ## Environment
 
 ```bash
-source sourceme2025.first   # Vivado 2025.2 + oss-cad-suite (yosys) + ADI_IGNORE_VERSION_CHECK
-source sourceme.first       # same with Vivado 2023.1
+source sourceme.first       # Vivado 2026.2 + oss-cad-suite (yosys) + ADI_IGNORE_VERSION_CHECK
+source sourceme2025.first   # same with Vivado 2025.2
 ```
 
 Verilog generation and the cocotb tests need `yosys` on `PATH`, which these scripts provide. The pure Amaranth tests do not need Vivado.
