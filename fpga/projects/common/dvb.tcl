@@ -159,7 +159,7 @@ ad_connect sys_cpu_resetn             interclk/s_axis_aresetn
 
 # ── RRC Interpolation Filter (32-bit: 2 paths × 16-bit) ─────────────────────
 
-set rrc_2interpol [ create_bd_cell -type ip -vlnv xilinx.com:ip:fir_compiler:7.2 rrc_2interpol ]
+set rrc_2interpol [ create_bd_cell -type ip -vlnv xilinx.com:ip:fir_compiler rrc_2interpol ]
 set_property -dict [ list \
     CONFIG.Clock_Frequency {61.44} \
     CONFIG.CoefficientSource {COE_File} \
