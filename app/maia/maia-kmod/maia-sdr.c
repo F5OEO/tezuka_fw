@@ -14,11 +14,11 @@
 #include <linux/init.h>
 #include <linux/ioctl.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/of_reserved_mem.h>
 #include <linux/platform_device.h>
-#include <linux/spinlock.h>
 
 #define DRIVER_NAME "maia-sdr"
 
@@ -49,7 +49,7 @@ struct maia_sdr_rxbuffer_drvdata {
 	unsigned int num_buffers;
 	int mmap_done;
 	unsigned long vm_start;
-	spinlock_t lock;
+	struct mutex lock;
 };
 
 // Defined in arch/arm/mm/cache-v7.S
@@ -111,12 +111,11 @@ static int maia_sdr_recording_mmap(struct file *file,
 static void maia_sdr_rxbuffer_vm_close(struct vm_area_struct *vma)
 {
 	struct maia_sdr_rxbuffer_drvdata *drvdata = vma->vm_private_data;
-	unsigned long flags;
 
-	spin_lock_irqsave(&drvdata->lock, flags);
+	mutex_lock(&drvdata->lock);
 	drvdata->mmap_done = 0;
 	drvdata->vm_start = 0;
-	spin_unlock_irqrestore(&drvdata->lock, flags);
+	mutex_unlock(&drvdata->lock);
 }
 
 static struct vm_operations_struct maia_sdr_rxbuffer_vm_ops = {
@@ -131,15 +130,6 @@ static int maia_sdr_rxbuffer_mmap(struct file *file, struct vm_area_struct *vma)
 	int ret;
 	const unsigned long pte_mask = L_PTE_RDONLY | L_PTE_XN;
 	unsigned long max_size = drvdata->buffer_size * drvdata->num_buffers;
-	unsigned long flags;
-
-	spin_lock_irqsave(&drvdata->lock, flags);
-	if (drvdata->mmap_done) {
-		// Device is already mapped
-		spin_unlock_irqrestore(&drvdata->lock, flags);
-		return -EINVAL;
-	}
-	spin_unlock_irqrestore(&drvdata->lock, flags);
 
 	if ((pgprot_val(vma->vm_page_prot) & pte_mask) != pte_mask) {
 		// The pages can only be mapped in read-only no-execute mode
@@ -151,19 +141,36 @@ static int maia_sdr_rxbuffer_mmap(struct file *file, struct vm_area_struct *vma)
 		return -EINVAL;
 	}
 
+	// The mmap_done check, remap_pfn_range() and the mmap_done/vm_start
+	// update must all happen under the same critical section: otherwise
+	// two concurrent mmap() calls (e.g. from two iiod client contexts)
+	// can both pass the check before either sets mmap_done, and both
+	// remap the same DMA buffer, leaving vm_start pointing at whichever
+	// mapping happened to finish last. remap_pfn_range() can sleep, so
+	// this section needs a sleepable lock, not the spinlock previously
+	// used here (which could only cover the non-sleeping cacheinv path).
+	mutex_lock(&drvdata->lock);
+
+	if (drvdata->mmap_done) {
+		// Device is already mapped
+		mutex_unlock(&drvdata->lock);
+		return -EINVAL;
+	}
+
 	ret = remap_pfn_range(vma, vma->vm_start,
 			      (drvdata->mem_base_addr >> PAGE_SHIFT) +
 				      vma->vm_pgoff,
 			      size, vma->vm_page_prot);
 	if (ret) {
+		mutex_unlock(&drvdata->lock);
 		return ret;
 	}
-	spin_lock_irqsave(&drvdata->lock, flags);
 	drvdata->mmap_done = 1;
 	drvdata->vm_start = vma->vm_start;
-	spin_unlock_irqrestore(&drvdata->lock, flags);
 	vma->vm_private_data = (void *)drvdata;
 	vma->vm_ops = &maia_sdr_rxbuffer_vm_ops;
+
+	mutex_unlock(&drvdata->lock);
 
 	return 0;
 }
@@ -174,13 +181,12 @@ maia_sdr_rxbuffer_cacheinv(struct maia_sdr_rxbuffer_drvdata *drvdata,
 {
 	unsigned long offset;
 	unsigned long start;
-	unsigned long flags;
 	int ret = 0;
 
 	if (num_buffer >= drvdata->num_buffers) {
 		return -1;
 	}
-	spin_lock_irqsave(&drvdata->lock, flags);
+	mutex_lock(&drvdata->lock);
 	if (!drvdata->mmap_done) {
 		ret = -1;
 		goto out_unlock;
@@ -189,11 +195,18 @@ maia_sdr_rxbuffer_cacheinv(struct maia_sdr_rxbuffer_drvdata *drvdata,
 	start = drvdata->vm_start + offset;
 	// See maia_sdr_recording_mmap for how the cache invalidation works.
 	v7_dma_inv_range(start, start + drvdata->buffer_size);
+out_unlock:
+	mutex_unlock(&drvdata->lock);
+	if (ret) {
+		return ret;
+	}
+
+	// mem_base_addr is fixed at probe time, so this call doesn't touch
+	// anything the lock above protects -- keep it outside to shorten the
+	// critical section.
 	start = drvdata->mem_base_addr + offset;
 	arm_cache_outer_inv_range(start, start + drvdata->buffer_size);
-out_unlock:
-	spin_unlock_irqrestore(&drvdata->lock, flags);
-	return ret;
+	return 0;
 }
 
 static long maia_sdr_rxbuffer_ioctl(struct file *file, unsigned int cmd,
@@ -400,7 +413,7 @@ static int maia_sdr_probe_rxbuffer(struct platform_device *pdev)
 	if (IS_ERR_OR_NULL(drvdata)) {
 		return -ENOMEM;
 	}
-	spin_lock_init(&drvdata->lock);
+	mutex_init(&drvdata->lock);
 
 	ret = of_property_read_u32(pdev->dev.of_node, "buffer-size",
 				   &buffer_size);
