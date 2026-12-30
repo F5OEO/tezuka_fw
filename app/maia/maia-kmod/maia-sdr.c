@@ -110,6 +110,7 @@ static void maia_sdr_rxbuffer_vm_close(struct vm_area_struct *vma)
 {
 	struct maia_sdr_rxbuffer_drvdata *drvdata = vma->vm_private_data;
 	drvdata->mmap_done = 0;
+	drvdata->vm_start = 0;
 }
 
 static struct vm_operations_struct maia_sdr_rxbuffer_vm_ops = {
@@ -164,6 +165,9 @@ maia_sdr_rxbuffer_cacheinv(const struct maia_sdr_rxbuffer_drvdata *drvdata,
 	if (num_buffer >= drvdata->num_buffers) {
 		return -1;
 	}
+	if (!drvdata->mmap_done) {
+		return -1;
+	}
 	offset = drvdata->buffer_size * num_buffer;
 	start = drvdata->vm_start + offset;
 	// See maia_sdr_recording_mmap for how the cache invalidation works.
@@ -180,6 +184,9 @@ static long maia_sdr_rxbuffer_ioctl(struct file *file, unsigned int cmd,
 
 	switch (cmd) {
 	case IOCTL_CACHEINV:
+		if (!drvdata->mmap_done) {
+			return -EINVAL;
+		}
 		return maia_sdr_rxbuffer_cacheinv(drvdata, arg);
 	default:
 		return -ENOTTY;
