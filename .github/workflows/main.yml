@@ -209,8 +209,10 @@ jobs:
       # mosquitto needs CMake >= 4.3. The runner's is older, so Buildroot
       # would build its own host-cmake first: ~10 minutes on every board.
       # Pin the 4.3 series, the one Buildroot itself ships. Only the cmake
-      # tools go on PATH, not the venv's python3.
+      # tools go on PATH, not the venv's python3. Non-fatal: if PyPI is
+      # unreachable, Buildroot just builds host-cmake as before.
       - name: Install CMake 4.3
+        continue-on-error: true
         run: |
           python3 -m venv "$RUNNER_TEMP/cmake-venv"
           "$RUNNER_TEMP/cmake-venv/bin/pip" install -q "cmake==4.3.*"
@@ -221,6 +223,7 @@ jobs:
           echo "$RUNNER_TEMP/cmake-bin" >> "$GITHUB_PATH"
 
       - name: Check CMake
+        continue-on-error: true
         run: |
           which cmake
           cmake --version
@@ -244,7 +247,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: /home/runner/.buildroot-ccache
-          key: ccache-v4-${{ hashFiles('buildroot.version') }}-${{ github.run_id }}
+          key: ccache-v4-${{ hashFiles('buildroot.version') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ccache-v4-${{ hashFiles('buildroot.version') }}-
             ccache-v4-
@@ -381,20 +384,6 @@ jobs:
           path: /home/runner/.buildroot-ccache
           key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
 
-      # Each run saves a new ~3 GB ccache entry; drop the older ones on
-      # main so LRU eviction doesn't take the download cache instead.
-      - name: Delete superseded ccache entries
-        if: github.ref == 'refs/heads/main' && matrix.board == env.CCACHE_SAVE_BOARD
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP: ${{ steps.ccache-cache.outputs.cache-primary-key }}
-        run: |
-          gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=ccache-&ref=refs/heads/main&per_page=100" \
-            --jq '.actions_caches[] | select(.key != env.KEEP) | .id' \
-            | while read -r id; do
-                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}"
-              done
-
       - name: Save Buildroot downloads
         if: steps.dl-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.board == env.CCACHE_SAVE_BOARD
         uses: actions/cache/save@v5
@@ -427,6 +416,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Generate SBOM
+        if: github.event_name != 'schedule'
         run: |
           python3 -m pip install -q cyclonedx-buildroot
           make -C buildroot O="${OUTPUT_DIR}" legal-info
@@ -448,13 +438,16 @@ jobs:
           cp LICENSE "${ARTIFACT}/LICENSE"
           ls -la "${ARTIFACT}/"
 
+      # The warm-up only refreshes caches: no SBOM, attestation or artifact.
       - name: Attest artifact with SBOM
+        if: github.event_name != 'schedule'
         uses: actions/attest@v4
         with:
           subject-path: ${{ github.workspace }}/build/${{ matrix.board }}.zip
           sbom-path: ${{ github.workspace }}/artifacts/tezuka-${{ matrix.board }}/sbom.json
 
       - name: Clean up root duplicates
+        if: github.event_name != 'schedule'
         run: |
           rm -f "artifacts/tezuka-${{ matrix.board }}/sbom.json"
           rm -f "artifacts/tezuka-${{ matrix.board }}/sbom.xml"
@@ -466,18 +459,47 @@ jobs:
             echo
             echo "| cache | hit |"
             echo "|---|---|"
-            echo "| Buildroot downloads | ${{ steps.dl-cache.outputs.cache-hit || 'miss' }} |"
-            echo "| ccache              | ${{ steps.ccache-cache.outputs.cache-hit || 'miss' }} |"
+            echo "| Buildroot downloads | ${{ steps.dl-cache.outputs.cache-matched-key || 'miss' }} |"
+            echo "| ccache              | ${{ steps.ccache-cache.outputs.cache-matched-key || 'miss' }} |"
             echo "| Buildroot tree      | ${{ steps.br-cache.outputs.cache-hit || 'miss' }} |"
             echo "| Buildroot output    | ${{ steps.output-cache.outputs.cache-hit || 'miss' }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload artifact
+        if: github.event_name != 'schedule'
         uses: actions/upload-artifact@v7
         with:
           name: tezuka-${{ matrix.board }}
           path: artifacts/tezuka-${{ matrix.board }}/
           if-no-files-found: error
+
+      # Each run saves a new ~3 GB ccache entry; drop the older ones on
+      # main so LRU eviction doesn't take the download cache instead.
+      # Last step and non-fatal, so it can never cost the artifact. It
+      # deletes nothing unless the entry this job saved is listed: a save
+      # that failed (actions/cache/save only warns) keeps the old cache.
+      - name: Delete superseded ccache entries
+        if: github.ref == 'refs/heads/main' && matrix.board == env.CCACHE_SAVE_BOARD
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ steps.ccache-cache.outputs.cache-primary-key }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEEP" ] || { echo "no saved key; keeping old entries"; exit 0; }
+          list=$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/caches?key=ccache-&ref=refs/heads/main&per_page=100" \
+            --jq '.actions_caches[] | "\(.id)\t\(.key)"')
+          if ! printf '%s\n' "$list" | cut -f2 | grep -qxF "$KEEP"; then
+            echo "new entry ${KEEP} not listed; keeping old entries"
+            exit 0
+          fi
+          printf '%s\n' "$list" | while IFS=$'\t' read -r id key; do
+            if [ -z "$id" ] || [ "$key" = "$KEEP" ]; then continue; fi
+            echo "deleting ${key}"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" \
+              || echo "could not delete ${key} (already gone?)"
+          done
 
   release:
     needs: tezuka
