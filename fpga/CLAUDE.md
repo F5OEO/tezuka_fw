@@ -80,7 +80,7 @@ All boards are built from the single project `projects/tezuka`, selected by `PRO
 - `system_bd.tcl` sets per-board feature variables (`lvds`, `dac_dds`, `vctcxo`, `txfir`, `dvb`, `symfront`, `uart16550`...), then sources the fragments in `projects/common/*.tcl`. Features are tested with `info exists`, so disable one by not setting it, not by setting it to 0.
 - `projects/boards/<board>/` has `ps7.tcl`, `ports.tcl`, `system_top.v`, `system_constr.xdc` and optional clock-correction scripts.
 
-To add a board: create its directory, add a case to the `switch` in both `system_project.tcl` and `system_bd.tcl`, and add it to `PROJECTS` in `projects/Makefile` (`pciesdr7010` and `opensdrlab7010mini` are not in that list, so they are only built by name).
+To add a board: create its directory, add a case to the `switch` in both `system_project.tcl` and `system_bd.tcl`, and add it to `PROJECTS` in `projects/Makefile` so `make -C projects` builds it.
 
 The order of the fragments matters: each one disconnects nets made by earlier ones (`ad_disconnect`) and inserts itself. For RX:
 
