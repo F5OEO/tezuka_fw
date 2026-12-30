@@ -45,9 +45,9 @@ get_sample_rate() {
 
 run_readdev_bench() {
     _bs="$1"
-    # iio_readdev -B prints throughput to stderr with ANSI escape sequences
+    # iio_rwdev -B prints throughput to stderr with ANSI escape sequences
     # strip escapes, split runs, take last throughput line, split off error trailers.
-    timeout "$STREAM_DURATION" iio_readdev -u "$URI" -b "$_bs" -B "$RX_DEV" \
+    timeout "$STREAM_DURATION" iio_rwdev -u "$URI" -b "$_bs" -B "$RX_DEV" \
         >/dev/null 2>/tmp/iio_bench_out || true
     _line=$(sed 's/\x1b\[[0-9]*K//g' /tmp/iio_bench_out 2>/dev/null \
         | tr '\r' '\n' | grep -i throughput | tail -1)

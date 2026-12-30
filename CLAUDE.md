@@ -142,6 +142,8 @@ source output/<board>/host/environment-setup
 
 This exports `CC`/`CXX` (`arm-linux-gcc`/`arm-linux-g++`), `CROSS_COMPILE=arm-linux-`, and `STAGING_DIR` pointing at that board's sysroot (`output/<board>/host/arm-buildroot-linux-gnueabihf/sysroot`), which already contains this firmware's built libraries and headers (libiio, mosquitto, libgse, NE10, civetweb, ...) — no separate SDK install needed.
 
+libiio in that sysroot is v1.0.0 with a v0.26 compatibility shim: `<iio.h>` and `-liio` resolve to the v0.26 compat header/library (`libiio.so.0`), so old-API code compiles and links unchanged. Code using the 1.0 API must include `<iio/iio.h>` and link `libiio.so.1` explicitly (e.g. `-l:libiio.so.1`). Never include both `<iio.h>` and `<iio/iio.h>` in one translation unit: they share the `__IIO_H__` include guard, so the second include is silently dropped.
+
 Pick a board whose output already has the dependencies the external project needs — not every board builds every optional package. For pluto-ori-ps (needs libgse, NE10, civetweb, libiio, mosquitto): `output/pluto` is missing libgse/NE10 (`package/pluto_stream` in this repo isn't wired into any board defconfig yet), but `output/fishball7020` already has all of them built.
 
 ```bash
@@ -219,6 +221,7 @@ To smoke-test a PR's changes, dispatch `main.yml` on the PR's branch (`gh workfl
 ## Important constraints
 
 - Never read, grep, or glob inside the `buildroot/` directory — it is a downloaded third-party tree.
+- `patches/buildroot/*.patch` are applied by `getbuildroot.sh` only when it extracts a fresh tree. After adding or changing one, run `rm -rf buildroot && ./getbuildroot.sh`. 0006 removes Buildroot's own `package/libiio/libiio.mk` so the libiio 1.0 package in `package/libiio/` is used; a tree patched this way no longer builds older branches that expect Buildroot's libiio.
 - `boards.json` must stay in sync with `configs/` — adding a new board requires both a `*_defconfig` in `configs/` and an entry in `boards.json`.
 - The Buildroot version is pinned in `buildroot.version`; bump `BR_VERSION`, `BR_SHA256`, and `BR_SHA256_GITHUB` together (the latter pins `getbuildroot.sh`'s GitHub-mirror fallback, used when buildroot.org itself is unreachable — a stale `BR_SHA256_GITHUB` means the fallback only breaks during an actual outage, so don't forget it on a version bump).
 

@@ -51,7 +51,7 @@ pad_6 input  sync_in  (to enable of slave)
 To allow sync input :
 busybox devmem 0x790200BC 32 2
 test it with 
-iio_readdev -u local: -b 16000 cf-ad9361-lpc -T 0| pv > /dev/null
+iio_rwdev -u local: -b 16000 cf-ad9361-lpc | pv > /dev/null
 To send trigger on master 
 busybox devmem 0x790200BC 32 4
 
