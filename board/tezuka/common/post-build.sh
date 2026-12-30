@@ -112,9 +112,3 @@ ln -sf device_reboot "${TARGET_DIR}/usr/sbin/pluto_reboot"
 # maia-httpd starts) lets files dropped in /boot/www/ on the SD card be
 # served at /www/... without a firmware rebuild.
 ln -sf /boot/www "${TARGET_DIR}/root/www"
-
-# Do not leave boards without QSPI with a U-Boot environment tool that can
-# only read /dev/mtd1.  The wrapper falls back to /boot/uEnv.txt when the
-# configured environment device does not exist; QSPI boards keep using the
-# stock fw_printenv/fw_setenv binaries.
-sh "${BOARD_DIR}/install-fw-env-fallback.sh" "${TARGET_DIR}" "${BOARD_DIR}"
