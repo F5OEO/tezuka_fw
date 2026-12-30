@@ -2,22 +2,28 @@
 
 /* Default light mode */
 :root {
-    --background-color: white;
-    --text-color: black;
-    --line-color: black;
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-num: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
-    --focus-outline-color: rgba(208, 208, 255, 0.5);
+    --background-color: #fafafa;
+    --bg-gradient-top: #fcfcfd;
+    --bg-gradient-bottom: #cfd3dc;
+    --text-color: #1a1a1a;
+    --line-color: #c0c0c0;
+    --line-color-soft: color-mix(in srgb, var(--line-color) 50%, transparent);
 
-    --input-bg-color: #f8f8f8;
-    --input-highlight-color: #e8e8ff;
-    --input-bg-invalid-color: #ffb0b0;
+    --focus-outline-color: rgba(88, 120, 255, 0.45);
 
-    --button-color: #ddd;
-    --button-highlight-color: #bbb;
+    --input-bg-color: #ffffff;
+    --input-highlight-color: #eef1ff;
+    --input-bg-invalid-color: #ffd0d0;
 
-    /* Record button */
-    --record-color: #9d9;
-    --record-highlight-color: #7b7;
+    --button-color: #e8e8e8;
+    --button-highlight-color: #d0d0d0;
+
+    /* Record button (gray idle, red while capturing) */
+    --record-color: #e8e8e8;
+    --record-highlight-color: #d0d0d0;
     --stop-color: #d99;
     --stop-highlight-color: #b77;
     --stopping-color: #dd9;
@@ -26,25 +32,28 @@
 @media (prefers-color-scheme: dark) {
     /* Dark mode */
     :root {
-        --background-color: black;
-        --text-color: white;
-        --line-color: white;
+        --background-color: #0a0a0a;
+        --bg-gradient-top: #1e222e;
+        --bg-gradient-bottom: #040508;
+        --text-color: #e8e8e8;
+        --line-color: #3a3a3a;
+        --line-color-soft: color-mix(in srgb, var(--line-color) 60%, transparent);
 
-        --focus-outline-color: rgba(208, 208, 255, 0.5);
+        --focus-outline-color: rgba(140, 160, 255, 0.55);
 
-        --input-bg-color: #222;
-        --input-highlight-color: #227;
-        --input-bg-invalid-color: #ffb0b0;
+        --input-bg-color: #141414;
+        --input-highlight-color: #1a2550;
+        --input-bg-invalid-color: #5a2020;
 
-        --button-color: #444;
-        --button-highlight-color: #777;
+        --button-color: #222;
+        --button-highlight-color: #333;
 
-        /* Record button */
-        --record-color: #7b7;
-        --record-highlight-color: #9d9;
-        --stop-color: #b77;
-        --stop-highlight-color: #d99;
-        --stopping-color: #bb7;
+        /* Record button (gray idle, red while capturing) */
+        --record-color: #222;
+        --record-highlight-color: #333;
+        --stop-color: #7a2a2a;
+        --stop-highlight-color: #9a3a3a;
+        --stopping-color: #6a5a1a;
     }
 }
 
@@ -80,12 +89,16 @@ of the screen, since the waterfall has a minimum height of 75vh. */
 }
 
 html {
-    font-family: Helvetica, Arial, sans-serif;
+    font-family: var(--font-ui);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-    margin: 0px 0px 0px 0px;
-    padding: 0px 0px 0px 0px;
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
     background-color: var(--background-color);
     color: var(--text-color);
 }
@@ -114,6 +127,29 @@ dialog[open]#settings {
     padding: 0px;
     width: min(max(25em, 80vw), 40em);
     margin-top: min(30px, 5vh);
+    z-index: 100;
+}
+
+/* Draggable header bar */
+.dialog_header {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 8px 14px;
+    background-color: var(--input-bg-color);
+    border-block-end: 1px solid var(--line-color-soft);
+    cursor: move;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+}
+
+.dialog_title {
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-weight: 600;
+    opacity: 0.6;
 }
 
 #settings [role=tabpanel] {
@@ -126,31 +162,44 @@ dialog[open]#settings {
 #settings_tabs {
     display: flex;
     background-color: var(--input-bg-color);
+    border-block-end: 1px solid var(--line-color-soft);
 }
 
 #settings_tabs button {
-    padding: 5px 15px;
-    border-width: 0px;
-    border-right-width: 1px;
+    padding: 8px 16px;
+    border: none;
+    border-right: 1px solid var(--line-color-soft);
+    background-color: transparent;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
     min-width: 0px;
+    cursor: pointer;
 }
 
 #settings_tabs button[aria-selected=true] {
     background-color: var(--background-color);
+    box-shadow: inset 0 -2px 0 var(--focus-outline-color);
+    font-weight: 600;
     outline: none;
 }
 
 #settings_tabs button[aria-selected=false] {
     outline: none;
+    opacity: 0.7;
+}
+
+#settings_tabs button:hover {
+    opacity: 1;
+    background-color: var(--button-color);
 }
 
 button#close_settings {
     margin-left: auto;
-    padding-left: 5px;
-    padding-right: 5px;
-    border-width: 0px;
-    border-left-width: 1px;
-    border-bottom-width: 1px;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-left: 1px solid var(--line-color-soft);
+    border-right: none;
 }
 
 /* Forms */
@@ -180,8 +229,32 @@ input,
 select,
 textarea {
     color: var(--text-color);
-    border: 1px solid var(--line-color);
-    padding: 2px;
+    border: 1px solid var(--line-color-soft);
+    border-radius: 0;
+    padding: 4px 6px;
+}
+
+input[type="number"] {
+    font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+}
+
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    padding-inline-end: 22px;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'><path d='M1 1.5 L6 6.5 L11 1.5' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 6px center;
+    background-size: 10px 7px;
 }
 
 input,
@@ -197,11 +270,16 @@ select {
 a:focus,
 button:focus,
 select:focus {
-    outline: var(--focus-outline);
+    outline: 2px solid var(--focus-outline-color);
+    outline-offset: 1px;
+    border-color: var(--line-color);
 }
 
 input:focus {
     background-color: var(--input-highlight-color);
+    outline: 2px solid var(--focus-outline-color);
+    outline-offset: 1px;
+    border-color: var(--line-color);
 }
 
 button:hover,
@@ -214,12 +292,15 @@ input:invalid {
 }
 
 .link_button {
+    box-sizing: border-box;
     color: var(--text-color);
     text-decoration: none;
     text-align: center;
-    border: 1px solid var(--line-color);
-    padding: 2px;
+    border: 1px solid var(--line-color-soft);
+    border-radius: 0;
+    padding: 4px 6px;
     background-color: var(--button-color);
+    min-width: 8em;
 }
 
 .link_button:hover {
@@ -234,54 +315,269 @@ input:invalid {
 
 form.ui {
     flex: 0; /* do not grow and steal space to the waterfall */
-    display: flex;
-    flex-flow: row wrap;
-    align-items: center;
-    justify-content: space-around;
-    column-gap: 20px;
-    row-gap: 10px;
-    padding: 10px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    grid-template-areas: "actions display rf ddc";
+    align-items: start;
+    column-gap: 24px;
+    row-gap: 16px;
+    padding: 16px 20px;
+    background: linear-gradient(180deg, var(--bg-gradient-top) 0%, var(--bg-gradient-bottom) 100%);
+    border-block-start: 1px solid var(--line-color-soft);
 }
 
-  
 .ui fieldset {
     border: none;
     padding: 0;
     margin: 0;
 }
 
-.waterfall_levels input {
-    width: 4em;
+/* Screen-reader-only utility (legend text hidden visually) */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
 
-input.rf_frequency {
-    width: 7em;
+/* Outer grid cells */
+.group,
+.group-column {
+    min-width: 0;
 }
 
-input.baseband_frequency {
-    width: 5.5em;
+/* Each group: its own inner grid for label / input / unit alignment */
+.group {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 6px;
+    padding-inline: 4px;
+    justify-content: start;
 }
 
-input.baseband_frequency_khz {
-    width: 7em;
+.group--actions { grid-area: actions; }
+.group--rf { grid-area: rf; }
+.group--ddc { grid-area: ddc; }
+
+/* spectrum + levels stacked in their shared column */
+.group-column {
+    grid-area: display;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
 }
 
-input.gain {
-    width: 3.5em;
+/* Actions fieldset: vertical stack of wide buttons */
+.group--actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
 }
 
-input.decimation {
-    width: 4.25em;
+.group--actions > .group-title {
+    margin-block-end: 4px;
 }
 
-#spectrometer_output_sampling_frequency {
-    width: 5em;
+.group--actions > button,
+.group--actions > .nav_back {
+    width: 10em;
+}
+
+/* Group title (uppercase, spaced) */
+.group-title {
+    grid-column: 1 / -1;
+    font-size: 0.625rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+    opacity: 0.55;
+    margin-block-end: 6px;
+}
+
+/* Label + readout rows (subgrid for column alignment) */
+.group > label,
+.group > .readout {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    column-gap: 4px;
+    align-items: center;
+    min-width: 0;
+}
+
+.group > label > input,
+.group > label > select,
+.group > label > .unit,
+.readout .readout-label,
+.readout .unit,
+.readout > span {
+    min-width: 0;
+}
+
+/* Fixed input/select/num_field widths — unified so units sit tight */
+.group > label > .num_field,
+.group > label > select {
+    width: 8.5em;
+    justify-self: start;
+}
+
+/* Numeric field wrapper: input flanked by -/+ buttons for touch support */
+.num_field {
+    display: inline-flex;
+    align-items: stretch;
+}
+
+.num_field > input[type="number"] {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    border-inline: none;
+    text-align: right;
+}
+
+.step_btn {
+    flex: 0 0 auto;
+    width: 1.8em;
+    padding: 0;
+    font-family: var(--font-num);
+    font-size: 1rem;
+    line-height: 1;
+    font-weight: 700;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.group .unit {
+    font-size: 0.8125rem;
+    opacity: 0.7;
+    white-space: nowrap;
+}
+
+.readout .readout-label {
+    justify-self: start;
+}
+
+/* Narrow: stack single column once 4-col row no longer fits */
+@media (max-width: 999px) {
+    form.ui {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+            "actions"
+            "rf"
+            "display"
+            "ddc";
+        padding: 12px 16px;
+        row-gap: 14px;
+    }
+    .group,
+    .group-column {
+        border-inline-start: none;
+    }
+    .group--rf,
+    .group-column,
+    .group--ddc {
+        border-block-start: 1px solid var(--line-color-soft);
+    }
+    .group-column > .group + .group {
+        border-block-start: 1px solid var(--line-color-soft);
+    }
+}
+
+/* Tablet portrait and down: stack */
+@media (max-width: 899px) {
+    form.ui {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+            "actions"
+            "rf"
+            "display"
+            "ddc";
+        padding: 12px 16px;
+        row-gap: 14px;
+    }
+}
+
+/* Phone: touch sizing, dynamic viewport canvas, iOS no-zoom */
+@media (max-width: 599px) {
+    #canvas {
+        flex: 1 0 55dvh;
+    }
+    form.ui input[type="number"],
+    form.ui select {
+        font-size: 16px;
+        min-height: 36px;
+        padding: 8px 10px;
+    }
+    form.ui button,
+    form.ui .nav_back {
+        min-height: 44px;
+    }
+    form.ui .group--actions button,
+    form.ui .group--actions .nav_back {
+        width: 100%;
+        text-align: center;
+    }
+    /* Phone: num_field slightly wider for touch */
+    .group > label > .num_field,
+    .group > label > select {
+        width: 10em;
+    }
+    .step_btn {
+        width: 2em;
+        font-size: 1.1rem;
+    }
 }
 
 /* Record / Stop button */
 
+.record_button,
+.stop_button,
+.stopping_button {
+    min-width: 6em;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.record_button::before,
+.stop_button::before,
+.stopping_button::before {
+    content: "";
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: #c84040;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.25) inset;
+}
+
+.stop_button::before {
+    border-radius: 2px;
+    background-color: #ffffff;
+    box-shadow: none;
+}
+
+.stopping_button::before {
+    border-radius: 50%;
+    background-color: transparent;
+    border: 2px dashed currentColor;
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+}
+
 .record_button {
-    width: 5em;
     background-color: var(--record-color);
 }
 
@@ -290,7 +586,6 @@ input.decimation {
 }
 
 .stop_button {
-    width: 5em;
     background-color: var(--stop-color);
 }
 
@@ -299,7 +594,6 @@ input.decimation {
 }
 
 .stopping_button {
-    width: 5em;
     background-color: var(--stopping-color);
 }
 
@@ -307,28 +601,59 @@ input.decimation {
     background-color: var(--stopping-color);
 }
 
+#settings_button {
+    font-weight: 500;
+}
+
+#settings_button::before {
+    content: "\2699\00a0";
+    opacity: 0.75;
+}
+
 /* Settings panels */
 
 #settings form {
     display: grid;
     grid-template-columns: auto 1fr;
-    row-gap: 10px;
-    column-gap: 10px;
+    row-gap: 12px;
+    column-gap: 14px;
     align-items: center;
 }
 
-#settings label {
+#settings label,
+#settings .div_label {
     grid-column: 1;
+    font-size: 0.875rem;
+    opacity: 0.85;
 }
 
 #settings input,
 #settings select,
-#settings .div_value {
+#settings .div_value,
+#settings .num_field {
     grid-column: 2;
+}
+
+#settings .num_field {
+    width: 100%;
+    max-width: 14em;
 }
 
 #settings input[type='checkbox'] {
     margin-right: auto;
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
+
+/* Monospace numeric values for readonly spans inside settings */
+#settings input[type='number'],
+#settings .div_value > span:not(.unit):not([class]),
+#ddc_max_input_sampling_frequency,
+#recording_metadata_geolocation,
+#geolocation_point {
+    font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
 }
 
 #settings form div {
@@ -338,9 +663,20 @@ input.decimation {
 }
 
 #settings form div input:first-child,
+#settings form div > .num_field:first-child,
 #settings form div span:first-child {
     flex: 1;
     min-width: 0px;
+}
+
+/* Link buttons inside settings: consistent height with inputs */
+#settings .link_button {
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 500;
+    font-size: 0.8125rem;
 }
 
 /* Recording panel */
@@ -351,7 +687,8 @@ input.decimation {
 
 #recording_panel input,
 #recording_panel select,
-#recording_panel .div_value {
+#recording_panel .div_value,
+#recording_panel .num_field {
     grid-column: 2/5;
 }
 
@@ -367,4 +704,75 @@ input.decimation {
 
 #geolocation_panel div {
     grid-column: 1/3;
+}
+
+/* Other panel: CA cert link + version list */
+
+#other_panel {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.other_actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.other_actions > .link_button {
+    align-self: flex-start;
+    width: 11em;
+}
+
+.versions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 20px;
+    margin: 0;
+    align-items: baseline;
+}
+
+.versions dt {
+    font-size: 0.875rem;
+    opacity: 0.85;
+    justify-self: end;
+}
+
+.versions dd {
+    margin: 0;
+    font-family: var(--font-num);
+    font-size: 0.875rem;
+    letter-spacing: 0;
+}
+
+.versions dd:empty::before {
+    content: "\2014";
+    opacity: 0.4;
+}
+
+/* Back navigation (link, rendered inside actions group) */
+
+.nav_back {
+    box-sizing: border-box;
+    color: var(--text-color);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    padding: 4px 6px;
+    border-radius: 0;
+    border: 1px solid var(--line-color-soft);
+    background-color: var(--button-color);
+    text-align: center;
+    opacity: 0.85;
+}
+
+.nav_back::before {
+    content: "\2190\00a0";
+    opacity: 0.75;
+}
+
+.nav_back:hover {
+    opacity: 1;
+    background-color: var(--button-highlight-color);
 }

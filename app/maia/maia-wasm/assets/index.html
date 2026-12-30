@@ -4,14 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1">
     <title>Maia SDR</title>
-    <link rel="icon" type="image/png" sizes="32x32" href="/maia-icon-32x32.png">
-    <link rel="icon" type="image/png" sizes="128x128" href="/maia-icon-128x128.png">
-    <link rel="icon" type="image/png" sizes="180x180" href="/maia-icon-180x180.png">
-    <link rel="icon" type="image/png" sizes="192x192" href="/maia-icon-192x192.png">
-    <link rel="apple-touch-icon" type="image/png" sizes="32x32" href="/maia-icon-32x32.png">
-    <link rel="apple-touch-icon" type="image/png" sizes="128x128" href="/maia-icon-128x128.png">
-    <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="/maia-icon-180x180.png">
-    <link rel="apple-touch-icon" type="image/png" sizes="192x192" href="/maia-icon-192x192.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="./maia-icon-32x32.png">
+    <link rel="icon" type="image/png" sizes="128x128" href="./maia-icon-128x128.png">
+    <link rel="icon" type="image/png" sizes="180x180" href="./maia-icon-180x180.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="./maia-icon-192x192.png">
+    <link rel="apple-touch-icon" type="image/png" sizes="32x32" href="./maia-icon-32x32.png">
+    <link rel="apple-touch-icon" type="image/png" sizes="128x128" href="./maia-icon-128x128.png">
+    <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="./maia-icon-180x180.png">
+    <link rel="apple-touch-icon" type="image/png" sizes="192x192" href="./maia-icon-192x192.png">
     <link rel="manifest" href="./manifest.json">
     <link rel="stylesheet" href="./style.css">
     <script type="module" src="./index.js"></script>
@@ -24,6 +24,9 @@
     </dialog>
 
     <dialog class="ui" id="settings">
+        <div class="dialog_header" aria-hidden="true">
+          <span class="dialog_title">Settings</span>
+        </div>
         <div id="settings_tabs" role="tablist">
           <button id="recording_tab" role="tab" aria-selected="true" aria-controls="recording_panel">
             Recording
@@ -40,9 +43,9 @@
           <button id="other_tab" role="tab" aria-selected="false" aria-controls="other_panel">
             Other
           </button>
-          <button id="close_settings" value="close" autofocus>Close</button>
+          <button id="close_settings" value="close">Close</button>
         </div>
-        <div id="recording_panel" class="" role="tabpanel" aria-labelledby="recording_tab">
+        <div id="recording_panel" role="tabpanel" aria-labelledby="recording_tab">
           <form>
             <label for="recording_metadata_filename">Filename</label>
             <div class="div_value">
@@ -61,8 +64,8 @@
               <option>16 bit IQ</option>
             </select>
             <label for="recorder_maximum_duration">Max duration (s)</label>
-            <input type="number" min="0" step="any" id="recorder_maximum_duration">
-            <label for="recording_metadata_geolocation">Geolocation</label>
+            <input type="number" inputmode="decimal" min="0" step="any" data-wheel-step="1" id="recorder_maximum_duration">
+            <div class="div_label">Geolocation</div>
             <div class="div_value">
               <span id="recording_metadata_geolocation"></span>
               <button type="button" id="recording_metadata_geolocation_update">Update</button>
@@ -76,12 +79,12 @@
         <div id="ddc_panel" class="hidden" role="tabpanel" aria-labelledby="ddc_tab">
           <form>
             <label for="ddc_transition_bandwidth">Transition bandwidth</label>
-            <input type="number" id="ddc_transition_bandwidth" value="0.05" step="any" min="0" max="1">
+            <input type="number" inputmode="decimal" id="ddc_transition_bandwidth" value="0.05" step="any" data-wheel-step="0.01" min="0" max="1">
             <label for="ddc_passband_ripple">Passband ripple</label>
-            <input type="number" id="ddc_passband_ripple" value="0.01" step="any" min="0">
+            <input type="number" inputmode="decimal" id="ddc_passband_ripple" value="0.01" step="any" data-wheel-step="0.005" min="0">
             <label for="ddc_stopband_attenuation_db">Stopband attenuation</label>
             <div class="div_value">
-              <input type="number" id="ddc_stopband_attenuation_db" value="60" step="any" min="0">
+              <input type="number" inputmode="decimal" id="ddc_stopband_attenuation_db" value="60" step="any" data-wheel-step="1" min="0">
               dB
             </div>
             <label for="ddc_stopband_one_over_f">Stopband 1/f</label>
@@ -94,9 +97,9 @@
           <form>
             <label for="colormap_select">Colormap</label>
             <select id="colormap_select">
-	        <option>Turbo</option>
-	        <option>Viridis</option>
-	        <option>Inferno</option>
+              <option>Turbo</option>
+              <option>Viridis</option>
+              <option>Inferno</option>
             </select>
             <label for="waterfall_show_waterfall">Show waterfall</label>
             <input type="checkbox" id="waterfall_show_waterfall" checked>
@@ -110,7 +113,7 @@
           <form>
             <div>
               <span id="geolocation_point"></span>
-              <button type="button" id="geolocation_update">Update</button>            
+              <button type="button" id="geolocation_update">Update</button>
               <button type="button" id="geolocation_clear">Clear</button>
               <label for="geolocation_watch">Update continuously</label>
               <input type="checkbox" id="geolocation_watch">
@@ -118,11 +121,16 @@
           </form>
         </div>
         <div id="other_panel" class="hidden" role="tabpanel" aria-labelledby="other_tab">
-          <a href="ca.crt">CA certificate</a>
-          <p>firmware <span id="firmware_version"></span></p>
-          <p>maia-httpd <span id="maia_httpd_version"></span></p>
-          <p>maia-hdl <span id="maia_hdl_version"></span></p>
-          <p>maia-wasm <span id="maia_wasm_version"></span></p>
+          <div class="other_actions">
+            <a href="/ca.crt" class="link_button">CA certificate</a>
+            <button type="button" id="reset_preferences" class="link_button">Reset preferences</button>
+          </div>
+          <dl class="versions">
+            <dt>firmware</dt><dd><span id="firmware_version"></span></dd>
+            <dt>maia-httpd</dt><dd><span id="maia_httpd_version"></span></dd>
+            <dt>maia-hdl</dt><dd><span id="maia_hdl_version"></span></dd>
+            <dt>maia-wasm</dt><dd><span id="maia_wasm_version"></span></dd>
+          </dl>
         </div>
     </dialog>
 
@@ -130,61 +138,93 @@
       <canvas id="canvas"></canvas>
 
       <form class="ui">
-        <fieldset class="waterfall_levels">
-          <label for="waterfall_min">Waterfall min</label>/<label for="waterfall_max">max</label>
-          <input type="number" id="waterfall_min" value="35" step="1" min="0">
-          <input type="number" id="waterfall_max" value="85" step="1" min="0">
+        <fieldset class="group group--actions">
+          <legend class="sr-only">Actions</legend>
+          <span class="group-title" aria-hidden="true">Actions</span>
+          <a class="nav_back" href="/">Back</a>
+          <button type="button" id="recorder_button" class="record_button"></button>
+          <button type="button" id="settings_button">Settings</button>
         </fieldset>
-        <label>RX freq
-          <input type="number" class="rf_frequency" id="ad9361_rx_lo_frequency" step="0.001" min="70" max="6000">
-          MHz
-        </label>
-        <label>Sampling freq
-          <input type="number" class="baseband_frequency" id="ad9361_sampling_frequency" step="0.001" max="61.44">
-          Msps
-        </label>
-        <label>RX bandwidth
-          <input type="number" class="baseband_frequency" id="ad9361_rx_rf_bandwidth" step="0.001" max="56">
-          MHz
-        </label>
-        <label>RX gain
-          <input type="number" class="gain" id="ad9361_rx_gain" step="1" min="-10" max="73">
-          dB
-        </label>
-        <label>RX AGC
-          <select id="ad9361_rx_gain_mode">
-	    <option>Manual</option>
-	    <option>Fast attack</option>
-            <option>Slow attack</option>
-            <option>Hybrid</option>
-          </select>
-        </label>
-        <label>Spectrum rate
-          <input type="number" id="spectrometer_output_sampling_frequency" step="any" min="0">
-          Hz
-        </label>
-        <label>Mode
-          <select id="spectrometer_mode">
-            <option>Average</option>
-            <option>Peak detect</option>
-          </select>
-        </label>
-        <label>Input
-          <select id="spectrometer_input">
-            <option>AD9361</option>
-            <option>DDC</option>
-          </select>
-        </label>
-        <label>DDC freq
-          <input type="number" class="baseband_frequency_khz" id="ddc_frequency" step="0.001">
-          kHz
-        </label>
-        <label>Decimation
-          <input type="number" class="decimation" value="20" id="ddc_decimation" step="1" min="2">
-        </label>
-        <label>DDC output <span id="ddc_output_sampling_frequency"></span> Msps</label>
-        <button type="button" id="recorder_button" class="record_button"></button>
-        <button type="button" id="settings_button">Settings</button>
+
+        <fieldset class="group group--rf">
+          <legend class="sr-only">RF</legend>
+          <span class="group-title" aria-hidden="true">RF</span>
+          <label>Frequency
+            <input type="number" inputmode="decimal" class="rf_frequency" id="ad9361_rx_lo_frequency" step="0.001" data-wheel-step="0.1" min="70" max="6000">
+            <span class="unit">MHz</span>
+          </label>
+          <label>Sampling
+            <input type="number" inputmode="decimal" class="baseband_frequency" id="ad9361_sampling_frequency" step="0.001" data-wheel-step="0.1" max="61.44">
+            <span class="unit">Msps</span>
+          </label>
+          <label>Bandwidth
+            <input type="number" inputmode="decimal" class="baseband_frequency" id="ad9361_rx_rf_bandwidth" step="0.001" data-wheel-step="0.1" max="56">
+            <span class="unit">MHz</span>
+          </label>
+          <label>Gain
+            <input type="number" inputmode="decimal" class="gain" id="ad9361_rx_gain" step="1" data-wheel-step="1" min="-10" max="73">
+            <span class="unit">dB</span>
+          </label>
+          <label>AGC
+            <select id="ad9361_rx_gain_mode">
+              <option>Manual</option>
+              <option value="Fast attack">Fast</option>
+              <option value="Slow attack">Slow</option>
+              <option>Hybrid</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <div class="group-column">
+          <fieldset class="group group--spectrum">
+            <legend class="sr-only">Spectrum</legend>
+            <span class="group-title" aria-hidden="true">Spectrum</span>
+            <label>Rate
+              <input type="number" inputmode="decimal" id="spectrometer_output_sampling_frequency" step="any" data-wheel-step="1" min="0">
+              <span class="unit">Hz</span>
+            </label>
+            <label>Mode
+              <select id="spectrometer_mode">
+                <option>Average</option>
+                <option value="Peak detect">Peak</option>
+              </select>
+            </label>
+          </fieldset>
+
+          <fieldset class="group group--levels waterfall_levels">
+            <legend class="sr-only">Waterfall levels</legend>
+            <span class="group-title" aria-hidden="true">Levels</span>
+            <label for="waterfall_min">Min
+              <input type="number" inputmode="decimal" id="waterfall_min" value="35" step="1" data-wheel-step="1" min="0">
+            </label>
+            <label for="waterfall_max">Max
+              <input type="number" inputmode="decimal" id="waterfall_max" value="85" step="1" data-wheel-step="1" min="0">
+            </label>
+          </fieldset>
+        </div>
+
+        <fieldset class="group group--ddc">
+          <legend class="sr-only">DDC</legend>
+          <span class="group-title" aria-hidden="true">DDC</span>
+          <label>Input
+            <select id="spectrometer_input">
+              <option>AD9361</option>
+              <option>DDC</option>
+            </select>
+          </label>
+          <label>Frequency
+            <input type="number" inputmode="decimal" class="baseband_frequency_khz" id="ddc_frequency" step="0.001" data-wheel-step="1">
+            <span class="unit">kHz</span>
+          </label>
+          <label>Decimation
+            <input type="number" inputmode="decimal" class="decimation" value="20" id="ddc_decimation" step="1" data-wheel-step="1" min="2">
+          </label>
+          <div class="readout">
+            <span class="readout-label">Output</span>
+            <span id="ddc_output_sampling_frequency"></span>
+            <span class="unit">Msps</span>
+          </div>
+        </fieldset>
       </form>
     </div>
 

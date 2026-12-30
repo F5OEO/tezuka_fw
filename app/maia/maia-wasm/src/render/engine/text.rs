@@ -56,7 +56,7 @@ impl TextRender {
     }
 
     fn set_font(&self, height_px: u32) {
-        self.context.set_font(&format!("bold {height_px}px sans"))
+        self.context.set_font(&format!("bold {height_px}px system-ui, sans-serif"))
     }
 
     pub fn render(
