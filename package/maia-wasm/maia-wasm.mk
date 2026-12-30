@@ -4,12 +4,14 @@
 #
 ################################################################################
 
-# Must match MAIA_HTTPD_VERSION -- both live in the same monorepo.
-# (maia-kmod deliberately does NOT follow this rule -- see
-# package/maia-kmod/maia-kmod.mk for why that's correct.)
-MAIA_WASM_VERSION = 2637b59891bdfe38d8c5bf52c84984b3da68064e
-MAIA_WASM_SITE = https://github.com/F5OEO/maia-sdr/archive
-MAIA_WASM_SOURCE = $(MAIA_WASM_VERSION).tar.gz
+# Sources in app/maia (imported from F5OEO/maia-sdr with their history).
+# The whole app/maia tree is the source dir, because maia-wasm uses
+# ../maia-httpd/maia-json.
+MAIA_WASM_VERSION = local
+MAIA_WASM_SITE_METHOD = local
+MAIA_WASM_SITE = $(BR2_EXTERNAL_PLUTOSDR_PATH)/app/maia
+MAIA_WASM_LICENSE = MIT or Apache-2.0
+MAIA_WASM_LICENSE_FILES = maia-wasm/LICENSE-MIT maia-wasm/LICENSE-APACHE
 MAIA_WASM_DEPENDENCIES = rust-wasm wasm-pack
 
 define MAIA_WASM_BUILD_CMDS

@@ -4,10 +4,14 @@
 #
 ################################################################################
 
-# Branch: sweep (pinned 2026-03-21)
-MAIA_HTTPD_VERSION = 2637b59891bdfe38d8c5bf52c84984b3da68064e
-MAIA_HTTPD_SITE = https://github.com/F5OEO/maia-sdr/archive
-MAIA_HTTPD_SOURCE = $(MAIA_HTTPD_VERSION).tar.gz
+# Sources in app/maia (imported from F5OEO/maia-sdr with their history).
+# The whole app/maia tree is the source dir, because maia-wasm uses
+# ../maia-httpd/maia-json; the build runs in maia-httpd/.
+MAIA_HTTPD_VERSION = local
+MAIA_HTTPD_SITE_METHOD = local
+MAIA_HTTPD_SITE = $(BR2_EXTERNAL_PLUTOSDR_PATH)/app/maia
+MAIA_HTTPD_LICENSE = MIT or Apache-2.0
+MAIA_HTTPD_LICENSE_FILES = maia-httpd/LICENSE-MIT maia-httpd/LICENSE-APACHE
 MAIA_HTTPD_DEPENDENCIES = host-openssl
 
 # Use Buildroot's $(TARGET_CROSS) which expands to $(HOST_DIR)/bin/<prefix>-

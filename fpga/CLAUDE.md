@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 FPGA side of the Tezuka firmware (imported with its history from the maia-sdr fork, `maia-hdl/`): Amaranth HDL cores (`maia_hdl/`), their Vivado IP packaging (`ip/`), and Vivado block designs (`projects/`) that combine them with ADI's AD9361 reference HDL for a range of Zynq-7010/7020 boards. The bitstreams go to `../board/tezuka/<board>/bitstream/` of this repository.
 
-The git root is the parent directory (`tezuka_fw`). `maia-httpd`, `maia-kmod` and `maia-wasm` stay in the maia-sdr fork, which tezuka_fw builds as pinned packages. There is no CI for this directory yet (maia-sdr had `.github/workflows/maia-hdl.yml`).
+The git root is the parent directory (`tezuka_fw`). `maia-httpd`, `maia-kmod` and `maia-wasm` are in `../app/maia/`. There is no CI for this directory yet (maia-sdr had `.github/workflows/maia-hdl.yml`).
 
 ## Environment
 
@@ -70,7 +70,7 @@ Conventions across cores:
 - The other cores (`symfront`, `iqburst`, `modulator`, `dvbs2rx`...) are separate IPs: `ip/<name>/Makefile` runs `python3 -m maia_hdl.<module> generate -t v ...` and then `package_ip.tcl`. All of them use `_version` from `maia_sdr.py` as IP version.
 - `symfront.py` must stay bit-exact with `symfront_model.py`; `test/test_symfront.py` checks it.
 
-The `maia_sdr.py` register map is an interface with maia-httpd, in the maia-sdr fork. After changing it, run `python3 generate_maia_sdr_svd.py`, put the SVD in `maia-httpd/maia-pac/svd/` of maia-sdr and regenerate the crate with `svd2rust` (see the `maia-pac` README).
+The `maia_sdr.py` register map is an interface with maia-httpd (`../app/maia/maia-httpd`). After changing it, run `python3 generate_maia_sdr_svd.py`, put the SVD in `../app/maia/maia-httpd/maia-pac/svd/` and regenerate the crate with `svd2rust` (see the `maia-pac` README).
 
 ## Vivado projects (`projects/`)
 

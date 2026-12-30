@@ -106,7 +106,7 @@ make -C fpga/projects
 PROJECT_NAME=<board> make -C fpga/projects/tezuka all   # environment variable, not a make argument
 ```
 
-maia-httpd, maia-kmod and maia-wasm still come from the `maia-sdr` fork (packages pinned to a version). The `maia_sdr.py` register map in `fpga/maia_hdl/` is an interface with maia-httpd: a register change now spans this repo and maia-sdr (SVD and maia-pac).
+maia-httpd, maia-kmod and maia-wasm are in `app/maia/` (imported with their history from the F5OEO/maia-sdr fork, branch `refactor`, by `git subtree`). The three packages use `_SITE_METHOD = local` on the whole `app/maia` tree, because maia-wasm depends on `../maia-httpd/maia-json`. Change their sources there directly: there are no package patches any more. Buildroot copies `app/maia` with rsync, so a `target/` left by a manual cargo build is copied too: delete it before a firmware build. The `maia_sdr.py` register map in `fpga/maia_hdl/` is an interface with maia-httpd: after changing it, regenerate the SVD and `app/maia/maia-httpd/maia-pac` (see `fpga/CLAUDE.md`).
 
 Before the first build in a fresh checkout (and after any `git submodule update`), run `make -C fpga patch-dvb_fpga`: it applies `padding_ok.patch` and `remove_inline_config_adapter.patch` to the `dvb_fpga` submodule. Without them the DVB-S2 encoder does not understand the 0xB8 + MODCOD header pluto_stream puts before each BBFRAME: the bitstream builds and RX works, but TX sends a carrier nobody can decode (Minitioune stays red).
 
@@ -206,8 +206,8 @@ Since this is live hardware (not disposable CI infra), confirm with the user bef
 | Package | Description |
 |---------|-------------|
 | `board-fpga` | Extracts FPGA bitstream from board-local `.xsa` |
-| `maia-httpd` | Rust web server (cross-compiled for armv7, branch `sweep`) |
-| `maia-wasm` / `maia-kmod` | Maia-SDR WebAssembly UI and kernel module |
+| `maia-httpd` | Rust web server (cross-compiled for armv7), sources in `app/maia/maia-httpd` |
+| `maia-wasm` / `maia-kmod` | Maia-SDR WebAssembly UI and kernel module, sources in `app/maia/` |
 | `tezuka_tools` | On-target shell utilities |
 | `sdr_usb_gadget` | USB gadget configuration (SDR + audio + mass storage) |
 | `civetwebws` | CivetWeb with WebSocket support |
