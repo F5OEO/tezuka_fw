@@ -4,6 +4,44 @@ use anyhow::Result;
 use axum::{Json, extract::State};
 use maia_json::{DDCConfig, DDCConfigSummary, PatchDDCConfig, PutDDCConfig, PutDDCDesign};
 
+/// Route the on-FPGA DDC output into the cf-ad9361-lpc capture device, or restore
+/// full-rate wideband IQ, by writing the axi_ad9361 routing register 0x790200BC.
+///
+/// This register lives in the cf-ad9361-lpc core (not the maia-sdr UIO region), so
+/// it is written through a one-shot /dev/mem mapping. The boot/default state is
+/// disabled, so ordinary libiio clients (SDR++/SDR#/GNU Radio) stream full-rate IQ
+/// unless a client (e.g. the OpenRF overlay) explicitly enables routing for its
+/// session and disables it again when done.
+fn set_ddc_routing(enable: bool) -> Result<()> {
+    use std::os::unix::io::AsRawFd;
+    const REG_BASE: libc::off_t = 0x7902_0000;
+    const REG_OFFSET: usize = 0xBC;
+    const MAP_LEN: usize = 0x1000;
+    let mem = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/mem")?;
+    // SAFETY: map one page at the page-aligned core base and write the 32-bit
+    // routing register at offset 0xBC with volatile semantics, then unmap.
+    unsafe {
+        let map = libc::mmap(
+            std::ptr::null_mut(),
+            MAP_LEN,
+            libc::PROT_READ | libc::PROT_WRITE,
+            libc::MAP_SHARED,
+            mem.as_raw_fd(),
+            REG_BASE,
+        );
+        if map == libc::MAP_FAILED {
+            anyhow::bail!("mmap /dev/mem for DDC routing register failed");
+        }
+        let reg = (map as *mut u8).add(REG_OFFSET) as *mut u32;
+        std::ptr::write_volatile(reg, u32::from(enable));
+        libc::munmap(map, MAP_LEN);
+    }
+    Ok(())
+}
+
 async fn ddc_config(state: &AppState) -> Result<Json<DDCConfig>, JsonError> {
     let samp_rate = state
         .ad9361_samp_rate()
@@ -61,6 +99,9 @@ pub async fn patch_ddc_config(
             .unwrap()
             .set_ddc_frequency(frequency, samp_rate)
             .map_err(JsonError::client_error_alert)?;
+    }
+    if let Some(enabled) = patch.enabled {
+        set_ddc_routing(enabled).map_err(JsonError::server_error)?;
     }
     ddc_config(&state).await
 }

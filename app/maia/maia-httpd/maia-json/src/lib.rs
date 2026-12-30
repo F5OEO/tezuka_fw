@@ -366,6 +366,13 @@ pub struct PatchDDCConfig {
     /// Frequency for the mixer, in Hz.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frequency: Option<f64>,
+    /// Whether to route the DDC output into the cf-ad9361-lpc capture device.
+    ///
+    /// `Some(true)` enables DDC routing (the iio capture carries the decimated
+    /// narrow channel); `Some(false)` restores full-rate wideband IQ; `None`
+    /// leaves routing unchanged. Maps to axi_ad9361 register 0x790200BC.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
 }
 
 /// Configuration of a FIR filter in the DDC.
