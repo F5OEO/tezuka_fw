@@ -27,7 +27,7 @@ SDROXIDE_GIT_SUBMODULES = YES
 SDROXIDE_LICENSE = GPL-3.0-or-later, AGPL-3.0-only (sdroxide-deepcw)
 SDROXIDE_LICENSE_FILES = LICENSE
 
-SDROXIDE_DEPENDENCIES = alsa-lib rust-wasm stunnel
+SDROXIDE_DEPENDENCIES = alsa-lib host-rustc rust-wasm stunnel
 
 # Use Buildroot's $(TARGET_CROSS), which expands to $(HOST_DIR)/bin/<prefix>-
 # and adapts per toolchain: arm-none-linux-gnueabihf- for Arm GNU, or
