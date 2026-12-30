@@ -85,6 +85,9 @@ switch -glob -- $project_name {
     "opensdrlab7010mini" {
         set lvds "lvds"
     }
+    "ldsdr7010" {
+        set lvds "lvds"
+    }
     default {
         puts "CRITICAL WARNING: Project name '$project_name' not recognized."
         exit 1
