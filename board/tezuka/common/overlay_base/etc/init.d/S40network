@@ -32,13 +32,15 @@ create_system_files () {
 	ETH_GW=$(fw_printenv -n gateway_eth 2> /dev/null | tr -cd '[a-zA-Z0-9]._-')
 	sha1=$(echo "${SERIAL}" | sha1sum)
 	ETH_MAC=$(printf '00:60:88'; echo "$sha1" | dd bs=1 count=6 2>/dev/null | hexdump -v -e '/1 ":%01c""%c"')
-	# Prefer a MAC explicitly provided by the Linux device tree (for example a
-	# board with no serial EEPROM).  Otherwise keep the serial-derived address.
+	# Prefer a MAC set by the board device tree source (mac-address, for
+	# example a board with no serial EEPROM). Otherwise keep the
+	# serial-derived address. local-mac-address is not read on purpose:
+	# U-Boot creates it from its ethaddr (random unless saved) on every
+	# board with an ethernet0 alias, while it only updates mac-address
+	# when the board DTS already has it.
 	DT_MAC=""
 	for dtmac in /proc/device-tree/amba/ethernet@e000b000/mac-address \
-	             /proc/device-tree/amba/ethernet@e000b000/local-mac-address \
-	             /proc/device-tree/axi/ethernet@e000b000/mac-address \
-	             /proc/device-tree/axi/ethernet@e000b000/local-mac-address; do
+	             /proc/device-tree/axi/ethernet@e000b000/mac-address; do
 		if [ -f "$dtmac" ]; then
 			DT_MAC=$(hexdump -v -e '/1 "%02x:"' "$dtmac" 2>/dev/null | sed 's/:$//')
 			[ -n "$DT_MAC" ] && break
