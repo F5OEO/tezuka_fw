@@ -217,6 +217,7 @@ To smoke-test a PR's changes, dispatch `main.yml` on the PR's branch (`gh workfl
 ## Important constraints
 
 - Never read, grep, or glob inside the `buildroot/` directory — it is a downloaded third-party tree.
+- `patches/buildroot/*.patch` are applied by `getbuildroot.sh` only when it extracts a fresh tree. After adding or changing one, run `rm -rf buildroot && ./getbuildroot.sh`. 0006 removes Buildroot's own `package/libiio/libiio.mk` so the libiio 1.0 package in `package/libiio/` is used; a tree patched this way no longer builds older branches that expect Buildroot's libiio.
 - `boards.json` must stay in sync with `configs/` — adding a new board requires both a `*_defconfig` in `configs/` and an entry in `boards.json`.
 - The Buildroot version is pinned in `buildroot.version`; bump `BR_VERSION`, `BR_SHA256`, and `BR_SHA256_GITHUB` together (the latter pins `getbuildroot.sh`'s GitHub-mirror fallback, used when buildroot.org itself is unreachable — a stale `BR_SHA256_GITHUB` means the fallback only breaks during an actual outage, so don't forget it on a version bump).
 

@@ -2,6 +2,10 @@
 #
 # libiio - pinned to v1.0.0 (overrides Buildroot built-in libiio v0.26)
 #
+# Buildroot's built-in package/libiio/libiio.mk is removed by
+# patches/buildroot/0006-libiio-drop-builtin-mk-for-external-override.patch
+# (applied by getbuildroot.sh); its Config.in still provides the options.
+#
 # ABI / SDK layout:
 #   staging include/iio.h is a verbatim copy of the v0.26 public header
 #   (package/libiio/iio-compat.h), and the -liio linker symlink resolves to
@@ -168,3 +172,16 @@ define LIBIIO_FIX_TARGET_LINKER_SYMLINK
 endef
 
 LIBIIO_POST_INSTALL_TARGET_HOOKS += LIBIIO_FIX_TARGET_LINKER_SYMLINK
+
+# libiio 1.0 replaced iio_readdev and iio_writedev with iio_rwdev
+# (iio_rwdev -w writes). Install wrappers under the old names so existing
+# scripts keep working.
+ifeq ($(BR2_PACKAGE_LIBIIO_TESTS),y)
+define LIBIIO_INSTALL_RWDEV_WRAPPERS
+	$(INSTALL) -D -m 0755 $(LIBIIO_PKGDIR)/utils/iio_readdev \
+		$(TARGET_DIR)/usr/bin/iio_readdev
+	$(INSTALL) -D -m 0755 $(LIBIIO_PKGDIR)/utils/iio_writedev \
+		$(TARGET_DIR)/usr/bin/iio_writedev
+endef
+LIBIIO_POST_INSTALL_TARGET_HOOKS += LIBIIO_INSTALL_RWDEV_WRAPPERS
+endif
