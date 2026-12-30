@@ -268,6 +268,12 @@ pub struct PutDDCDesign {
 pub struct DDCConfig {
     /// Indicates whether the DDC is currently enabled.
     pub enabled: bool,
+    /// Whether the DDC output is routed into the cf-ad9361-lpc capture device
+    /// (set with the `enabled` field of PATCH requests).
+    ///
+    /// `None` when the routing state is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<bool>,
     /// Frequency for the mixer, in Hz.
     pub frequency: f64,
     /// Total decimation of this DDC configuration.
