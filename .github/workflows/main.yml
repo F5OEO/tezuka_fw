@@ -21,12 +21,28 @@ on:
         type: boolean
         required: false
         default: false
+  # Cache warm-up. GitHub drops a cache after 7 days without use, and a
+  # tag run can only read caches saved on the default branch, so without
+  # this the release builds always started cold. Every 5 days, on main,
+  # build CCACHE_SAVE_BOARD alone and save its ccache and downloads.
+  schedule:
+    - cron: "23 4 */5 * *"
+
+# The one board whose job saves the ccache and download caches, on main
+# only (anything saved from a tag run would sit in the tag's own scope
+# where no later run can read it). With the same FPU, optimization and
+# hardening flags in every defconfig, its objects serve the others too.
+# e310: its packages cover 98% of the other boards' packages, and its
+# kernel config is shared by 6 boards (e310, fishball, ldsdr7010,
+# pciesdr7010, signalsdrpro, plutoskyr2), the largest such group.
+env:
+  CCACHE_SAVE_BOARD: e310
 
 # Cancel in-progress dispatch runs on new dispatch of the same ref, but
 # never cancel a tag-push release build (a half-published release is worse
 # than a queued one).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'schedule' && 'warm-up' || 'build' }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
@@ -35,6 +51,8 @@ permissions:
 run-name: >-
   ${{ github.event_name == 'push'
       && format('Release {0}', github.ref_name)
+      || github.event_name == 'schedule'
+      && 'Cache warm-up'
       || format('CI ({0})', inputs.boards || 'all') }}
 
 jobs:
@@ -54,7 +72,8 @@ jobs:
       - name: Resolve build matrix
         id: set-matrix
         env:
-          INPUT: ${{ inputs.boards || 'all' }}
+          INPUT: ${{ github.event_name == 'schedule' && env.CCACHE_SAVE_BOARD || inputs.boards || 'all' }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           if [ "$INPUT" = "all" ]; then
@@ -86,7 +105,9 @@ jobs:
           # and fishball_mini_7020 are each their own row/board here; they
           # only fold into their fishball/fishball7020 counterpart's release
           # zip later, in the release job).
-          if [ "$COUNT" -eq 1 ]; then
+          # Never for the warm-up: restoring the whole output/ would skip
+          # every compile and leave the ccache as it was.
+          if [ "$COUNT" -eq 1 ] && [ "$EVENT" != schedule ]; then
             echo "single_board=true" >> "$GITHUB_OUTPUT"
           else
             echo "single_board=false" >> "$GITHUB_OUTPUT"
@@ -133,6 +154,8 @@ jobs:
       contents: read
       id-token: write
       attestations: write
+      # To delete the ccache entries a newer one replaces.
+      actions: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.matrix.outputs.matrix) }}
@@ -183,6 +206,25 @@ jobs:
             cmake xz-utils libgmp-dev libmpc-dev bootgen-xlnx libclang-dev \
             libgnutls28-dev curl
 
+      # mosquitto needs CMake >= 4.3. The runner's is older, so Buildroot
+      # would build its own host-cmake first: ~10 minutes on every board.
+      # Pin the 4.3 series, the one Buildroot itself ships. Only the cmake
+      # tools go on PATH, not the venv's python3.
+      - name: Install CMake 4.3
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cmake-venv"
+          "$RUNNER_TEMP/cmake-venv/bin/pip" install -q "cmake==4.3.*"
+          mkdir -p "$RUNNER_TEMP/cmake-bin"
+          for t in cmake ctest cpack; do
+            ln -s "$RUNNER_TEMP/cmake-venv/bin/$t" "$RUNNER_TEMP/cmake-bin/$t"
+          done
+          echo "$RUNNER_TEMP/cmake-bin" >> "$GITHUB_PATH"
+
+      - name: Check CMake
+        run: |
+          which cmake
+          cmake --version
+
       # Hashed on package version pins -- defconfig flag toggles
       # don't change tarball identity, so they shouldn't invalidate.
       - name: Restore Buildroot downloads
@@ -193,15 +235,19 @@ jobs:
           key: br-dl-${{ hashFiles('package/**/*.mk', 'package/**/*.hash', 'buildroot.version') }}
           restore-keys: br-dl-
 
-      # Global key: BR2_CCACHE_USE_BASEDIR (set in Configure below)
-      # makes hits portable across per-board OUTPUT_DIR paths.
+      # One ccache for every board: BR2_CCACHE_USE_BASEDIR (set in
+      # Configure below) makes hits portable across per-board OUTPUT_DIR
+      # paths. The run id in the key gives each save a new entry (a cache
+      # entry can't be overwritten), and restore-keys picks the newest.
       - name: Restore ccache
         id: ccache-cache
         uses: actions/cache/restore@v5
         with:
           path: /home/runner/.buildroot-ccache
-          key: ccache-v3-${{ hashFiles('buildroot.version') }}
-          restore-keys: ccache-v3-
+          key: ccache-v4-${{ hashFiles('buildroot.version') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-v4-${{ hashFiles('buildroot.version') }}-
+            ccache-v4-
 
       # On miss, getbuildroot.sh populates the tree below.
       - name: Restore Buildroot tree
@@ -245,9 +291,21 @@ jobs:
           # cache restore path; USE_BASEDIR makes hits portable across
           # boards' OUTPUT_DIRs. Caveat: relative paths leak into
           # object files, debuggers need 'cd $OUTPUT_DIR' first.
-          echo 'BR2_CCACHE=y' >> "${OUTPUT_DIR}/.config"
-          echo 'BR2_CCACHE_USE_BASEDIR=y' >> "${OUTPUT_DIR}/.config"
+          # The max size keeps the saved cache within the 10 GB
+          # repository budget.
+          {
+            echo 'BR2_CCACHE=y'
+            echo 'BR2_CCACHE_USE_BASEDIR=y'
+            echo 'BR2_CCACHE_INITIAL_SETUP="--max-size=3G"'
+          } >> "${OUTPUT_DIR}/.config"
           make -C buildroot O="${OUTPUT_DIR}" olddefconfig
+
+      # Zero the restored statistics, so the summary at the end shows
+      # this build's own hit rate.
+      - name: Build host-ccache and zero its statistics
+        run: |
+          make -C buildroot O="${OUTPUT_DIR}" host-ccache
+          CCACHE_DIR=/home/runner/.buildroot-ccache "${OUTPUT_DIR}/host/bin/ccache" -z
 
       - name: Build U-Boot
         run: make -C buildroot O="${OUTPUT_DIR}" uboot
@@ -285,11 +343,25 @@ jobs:
       - name: Assemble image
         run: make -C buildroot O="${OUTPUT_DIR}"
 
-      # Save phase. 'if cache-hit != true' avoids re-uploading
-      # already-cached content and prevents duplicate entries on
-      # the backend (concurrent matrix saves don't dedupe reliably).
+      - name: ccache statistics
+        if: always()
+        run: |
+          CCACHE="${OUTPUT_DIR}/host/bin/ccache"
+          [ -x "$CCACHE" ] || exit 0
+          {
+            echo "### ccache (${{ matrix.board }})"
+            echo
+            echo '```'
+            CCACHE_DIR=/home/runner/.buildroot-ccache "$CCACHE" -s
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Save phase. The shared caches (tree, ccache, downloads) are saved
+      # by CCACHE_SAVE_BOARD only, and only on main: one writer avoids
+      # concurrent matrix jobs racing for the same key, and a cache saved
+      # from a tag would be visible to that tag alone.
       - name: Save Buildroot tree
-        if: steps.br-cache.outputs.cache-hit != 'true'
+        if: steps.br-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.board == env.CCACHE_SAVE_BOARD
         uses: actions/cache/save@v5
         with:
           path: buildroot
@@ -303,14 +375,28 @@ jobs:
           key: ${{ steps.output-cache.outputs.cache-primary-key }}
 
       - name: Save ccache
-        if: steps.ccache-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.board == env.CCACHE_SAVE_BOARD
         uses: actions/cache/save@v5
         with:
           path: /home/runner/.buildroot-ccache
           key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
 
+      # Each run saves a new ~3 GB ccache entry; drop the older ones on
+      # main so LRU eviction doesn't take the download cache instead.
+      - name: Delete superseded ccache entries
+        if: github.ref == 'refs/heads/main' && matrix.board == env.CCACHE_SAVE_BOARD
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ steps.ccache-cache.outputs.cache-primary-key }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=ccache-&ref=refs/heads/main&per_page=100" \
+            --jq '.actions_caches[] | select(.key != env.KEEP) | .id' \
+            | while read -r id; do
+                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}"
+              done
+
       - name: Save Buildroot downloads
-        if: steps.dl-cache.outputs.cache-hit != 'true'
+        if: steps.dl-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.board == env.CCACHE_SAVE_BOARD
         uses: actions/cache/save@v5
         with:
           path: /home/runner/br-dl
