@@ -12,7 +12,7 @@ MAIA_WASM_SITE_METHOD = local
 MAIA_WASM_SITE = $(BR2_EXTERNAL_PLUTOSDR_PATH)/app/maia
 MAIA_WASM_LICENSE = MIT or Apache-2.0
 MAIA_WASM_LICENSE_FILES = maia-wasm/LICENSE-MIT maia-wasm/LICENSE-APACHE
-MAIA_WASM_DEPENDENCIES = rust-wasm wasm-pack
+MAIA_WASM_DEPENDENCIES = host-rustc rust-wasm wasm-pack
 
 define MAIA_WASM_BUILD_CMDS
 	cd $(@D)/maia-wasm && \

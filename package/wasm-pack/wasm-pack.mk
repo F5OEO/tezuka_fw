@@ -7,7 +7,7 @@
 WASM_PACK_VERSION = v0.14.0
 WASM_PACK_SITE = https://github.com/rustwasm/wasm-pack/archive/refs/tags
 WASM_PACK_SOURCE = $(WASM_PACK_VERSION).tar.gz
-WASM_PACK_DEPENDENCIES = rust-wasm
+WASM_PACK_DEPENDENCIES = host-rustc rust-wasm
 
 define WASM_PACK_BUILD_CMDS
 	cd $(@D) && \

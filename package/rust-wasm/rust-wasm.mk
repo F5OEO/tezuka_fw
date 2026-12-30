@@ -11,6 +11,9 @@ RUST_WASM_VERSION = 1.96.1
 RUST_WASM_SITE = https://static.rust-lang.org/dist
 RUST_WASM_LICENSE = Apache-2.0 or MIT
 RUST_WASM_LICENSE_FILES = LICENSE-APACHE LICENSE-MIT
+# The wasm32 std goes into $(HOST_DIR)/lib/rustlib, which host-rust-bin
+# rewrites when it installs: it must come first.
+RUST_WASM_DEPENDENCIES = host-rustc
 
 RUST_WASM_SOURCE = rust-std-$(RUST_WASM_VERSION)-wasm32-unknown-unknown.tar.gz
 

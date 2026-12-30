@@ -12,7 +12,7 @@ MAIA_HTTPD_SITE_METHOD = local
 MAIA_HTTPD_SITE = $(BR2_EXTERNAL_PLUTOSDR_PATH)/app/maia
 MAIA_HTTPD_LICENSE = MIT or Apache-2.0
 MAIA_HTTPD_LICENSE_FILES = maia-httpd/LICENSE-MIT maia-httpd/LICENSE-APACHE
-MAIA_HTTPD_DEPENDENCIES = host-openssl
+MAIA_HTTPD_DEPENDENCIES = host-openssl host-rustc
 
 # Use Buildroot's $(TARGET_CROSS) which expands to $(HOST_DIR)/bin/<prefix>-
 # and adapts per toolchain: arm-none-linux-gnueabihf- for Arm GNU, or
