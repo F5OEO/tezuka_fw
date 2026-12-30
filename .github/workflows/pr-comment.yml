@@ -17,7 +17,7 @@ permissions:
 jobs:
   comment:
     name: Comment on PR with artifact link
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     # Only for manual smoke-test dispatches of CI (see main.yml) that
     # succeeded -- tag-push release runs have no associated PR to comment
     # on, and a failed run has no artifacts worth linking.

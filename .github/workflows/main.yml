@@ -57,7 +57,7 @@ run-name: >-
 
 jobs:
   matrix:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read
@@ -148,7 +148,7 @@ jobs:
 
   tezuka:
     needs: matrix
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     name: ${{ matrix.defconfig }}
     permissions:
       contents: read
@@ -202,7 +202,7 @@ jobs:
           sudo apt-get update -q -y
           sudo apt-get install -y make gcc g++ \
             zip unzip dfu-util fakeroot u-boot-tools device-tree-compiler \
-            mtools bison flex libncurses5-dev libssl-dev bc cpio rsync \
+            mtools bison flex libncurses-dev libssl-dev bc cpio rsync \
             cmake xz-utils libgmp-dev libmpc-dev bootgen-xlnx libclang-dev \
             libgnutls28-dev curl
 
@@ -418,9 +418,12 @@ jobs:
       - name: Generate SBOM
         if: github.event_name != 'schedule'
         run: |
-          python3 -m pip install -q cyclonedx-buildroot
+          # A venv: Ubuntu 24.04's python3 refuses a system-wide pip
+          # install (PEP 668).
+          python3 -m venv "$RUNNER_TEMP/sbom-venv"
+          "$RUNNER_TEMP/sbom-venv/bin/pip" install -q cyclonedx-buildroot
           make -C buildroot O="${OUTPUT_DIR}" legal-info
-          python3 -m cyclonedx_buildroot \
+          "$RUNNER_TEMP/sbom-venv/bin/python" -m cyclonedx_buildroot \
             -i "${OUTPUT_DIR}/legal-info/manifest.csv" \
             -n "tezuka-${{ matrix.board }}" \
             -v "${GITHUB_SHA::7}" \
@@ -506,7 +509,7 @@ jobs:
     if: |
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
       || github.event_name == 'workflow_dispatch' && inputs.release
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
       id-token: write
