@@ -19,6 +19,12 @@
 # QuadratureDemod's gain is rate dependent: sample_rate / (2*pi*deviation) =
 # 240000 / (2*pi*75000) = 0.5093. Change the decimation and it must change.
 #
+# Since GR4 main a setting takes a value only when its type holds it exactly.
+# An untagged 0.5093 reads as a double, which no float equals, so the session
+# would be refused: a float setting whose value is not exactly representable
+# needs the !!float32 tag. The untagged rates and frequencies below are all
+# exact in a float (any FM frequency on a 10 kHz step is), so they need none.
+#
 # tau is 50 us, the European de-emphasis; North America uses 75 us.
 
 blocks:
@@ -55,7 +61,7 @@ blocks:
   - id: gr::blocks::analog::QuadratureDemod<float32>
     parameters:
       name: demod
-      gain: 0.5093
+      gain: !!float32 0.5093
   - id: gr::blocks::filter::StagedDecimator<float32>
     parameters:
       name: audiodec
@@ -78,9 +84,11 @@ blocks:
       # distortion: 101.4 MHz here measured peak 1.000 / rms 0.832 at gain 1.
       # 0.25 leaves headroom. Unlike frequency this is a scalar, so it can be
       # changed on a running session:
-      #   curl -X POST -H 'Content-Type: application/json' -d '{"gain":0.4}' \
+      #   curl -X POST -H 'Content-Type: application/json' -d '{"gain":0.5}' \
       #     'http://127.0.0.1:8081/sessions/<id>/blocks/speaker/settings?mode=immediate'
-      gain: 0.25
+      # (a value a float holds exactly, such as 0.5 or 0.375: see the note on
+      # !!float32 at the top).
+      gain: !!float32 0.25
   # Fans out from the same source as the demodulator: one SoapySource feeding
   # two consumers. update_ms 50 (20 fps) rather than the 10 ms default keeps
   # the FFT off the audio chain's back -- this is a dual-core Zynq-7020 and

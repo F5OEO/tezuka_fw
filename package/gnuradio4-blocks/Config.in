@@ -4,11 +4,14 @@ config BR2_PACKAGE_GNURADIO4_BLOCKS
 	depends on BR2_TOOLCHAIN_HAS_THREADS
 	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_14
 	depends on !BR2_STATIC_LIBS # soapy-sdr
-	select BR2_PACKAGE_GNURADIO4_LIBRARY
+	select BR2_PACKAGE_GNURADIO4_CORE
+	select BR2_PACKAGE_VIR_SIMD
+	select BR2_PACKAGE_MAGIC_ENUM
 	select BR2_PACKAGE_SOAPY_SDR # SDR block family
 	help
 	  GNU Radio 4 standard signal processing and utility blocks,
-	  installed as runtime plugins under /usr/lib/gnuradio-4/plugins.
+	  installed as runtime plugins under /usr/lib/gnuradio-4/plugins,
+	  and the reusable DSP algorithms that were gnuradio4-library.
 
 	  The SDR block family (SoapySource, SoapySink) is enabled and
 	  pulls in soapy-sdr; the optional ZeroMQ and audio families are

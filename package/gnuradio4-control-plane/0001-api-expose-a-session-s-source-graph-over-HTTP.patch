@@ -18,9 +18,11 @@ Upstream-status: not submitted
 
 Signed-off-by: tezuka_fw
 ---
+diff --git a/src/api/http_server.cpp b/src/api/http_server.cpp
+index 7586997..c3cd6e0 100644
 --- a/src/api/http_server.cpp
 +++ b/src/api/http_server.cpp
-@@ -481,6 +481,26 @@ void register_routes(httplib::Server& server,
+@@ -328,6 +328,26 @@ void register_routes(httplib::Server& server,
                     });
                 });
  

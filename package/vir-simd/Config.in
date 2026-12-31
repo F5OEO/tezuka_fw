@@ -5,6 +5,7 @@ config BR2_PACKAGE_VIR_SIMD
 	  uses it for portable SIMD instead of compiler intrinsics, which is
 	  what lets the same sources vectorise on armv7 NEON.
 
-	  Headers are installed to staging only; nothing lands on the target.
+	  Headers and the CMake package are installed to staging only;
+	  nothing lands on the target.
 
 	  https://github.com/mattkretz/vir-simd

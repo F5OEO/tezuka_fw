@@ -1,0 +1,12 @@
+config BR2_PACKAGE_MAGIC_ENUM
+	bool "magic-enum"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Static reflection for C++ enums, header only. GNU Radio 4
+	  core and blocks require its CMake package (magic_enum 0.9.3
+	  or later).
+
+	  Headers and the CMake package are installed to staging only;
+	  nothing lands on the target.
+
+	  https://github.com/Neargye/magic_enum

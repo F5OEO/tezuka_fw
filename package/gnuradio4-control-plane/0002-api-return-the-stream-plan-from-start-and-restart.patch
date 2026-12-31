@@ -24,9 +24,11 @@ Upstream-status: not submitted
 
 Signed-off-by: tezuka_fw
 ---
+diff --git a/src/api/http_server.cpp b/src/api/http_server.cpp
+index c3cd6e0..a33e826 100644
 --- a/src/api/http_server.cpp
 +++ b/src/api/http_server.cpp
-@@ -509,11 +509,26 @@
+@@ -356,11 +356,26 @@ void register_routes(httplib::Server& server,
                        });
                    });
  
@@ -54,7 +56,7 @@ Signed-off-by: tezuka_fw
                      });
                  });
  
-@@ -528,8 +543,9 @@
+@@ -375,8 +390,9 @@ void register_routes(httplib::Server& server,
      server.Post(R"(/sessions/([A-Za-z0-9_]+)/restart)",
                  [&session_service](const httplib::Request& request, httplib::Response& response) {
                      execute(response, [&]() {
@@ -65,9 +67,11 @@ Signed-off-by: tezuka_fw
                      });
                  });
  
+diff --git a/test/http_api_test.cpp b/test/http_api_test.cpp
+index 87f97d4..ffedb14 100644
 --- a/test/http_api_test.cpp
 +++ b/test/http_api_test.cpp
-@@ -948,6 +948,39 @@
+@@ -1169,6 +1169,39 @@ TEST_F(RealRuntimeHttpApiTest, CompatibilityStudioSinkHttpRouteReachesRealRuntim
      ASSERT_FALSE(body["data"].empty());
  }
  
@@ -104,6 +108,6 @@ Signed-off-by: tezuka_fw
 +    EXPECT_EQ(restart_body["streams"][0]["path"], "/sessions/" + id + "/streams/series0/http");
 +}
 +
- TEST_F(RealRuntimeHttpApiTest, CompatibilityStudioSinkStopRemovesBrowserRoute) {
-     if (!block_is_registered(kStudioSeriesSinkId)) {
-         GTEST_SKIP() << "block not registered: " << kStudioSeriesSinkId;
+ TEST_F(RealRuntimeHttpApiTest, FlatStreamMetadataStartsComplexStudioSinkWithoutBecomingBlockSettings) {
+     constexpr std::string_view complex_sink = "gr::studio::StudioSeriesSink<complex<float32>>";
+     if (!block_is_registered(complex_sink)) {

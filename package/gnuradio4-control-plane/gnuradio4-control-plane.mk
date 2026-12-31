@@ -4,8 +4,9 @@
 #
 ################################################################################
 
-# Pinned to the gnuradio4 maint-4.0 manifest (RC3 component pin).
-GNURADIO4_CONTROL_PLANE_VERSION = 4cee265ae9b4ad8fe53ea495b1cf79267c95bbbd
+# GR4 main, pinned as one tested set with gnuradio4-core: see
+# gnuradio4-core.mk and doc/gr4-upstream-patches.md.
+GNURADIO4_CONTROL_PLANE_VERSION = 24346356efbc502fcecf37cfd7cffd2d813056fe
 GNURADIO4_CONTROL_PLANE_SITE = $(call github,gnuradio,gnuradio4-control-plane,$(GNURADIO4_CONTROL_PLANE_VERSION))
 GNURADIO4_CONTROL_PLANE_LICENSE = MIT
 GNURADIO4_CONTROL_PLANE_LICENSE_FILES = LICENSE
@@ -13,15 +14,16 @@ GNURADIO4_CONTROL_PLANE_INSTALL_STAGING = YES
 GNURADIO4_CONTROL_PLANE_SUPPORTS_IN_SOURCE_BUILD = NO
 
 # boost supplies Beast (header only) and json-for-modern-cpp is nlohmann/json.
-# zlib is find_package(ZLIB REQUIRED); openssl and brotli become REQUIRED
-# pkg-config lookups on the branch taken when cpp-httplib is found through
-# its .pc file rather than a CMake package config.
+# Since main every dependency is a CMake package found with
+# find_package(... CONFIG REQUIRED): cpp-httplib's comes from
+# cpp-httplib-cmake, which carries the OpenSSL, zlib and Brotli links the RC3
+# build took from pkg-config. gr4cp_server links zlib itself as well.
 GNURADIO4_CONTROL_PLANE_DEPENDENCIES = \
 	host-pkgconf \
 	gnuradio4-blocks \
 	boost \
 	json-for-modern-cpp \
-	cpp-httplib \
+	cpp-httplib-cmake \
 	zlib \
 	openssl \
 	brotli
@@ -42,25 +44,15 @@ endif
 # CMAKE_CXX_FLAGS_INIT, because Buildroot's toolchainfile.cmake already seeds
 # CMAKE_CXX_FLAGS into the cache, which makes the _INIT form a no-op.
 #
-# gr::kCacheLine is the alignment, and therefore the layout, of public types
-# such as gr::Tag, gr::Sequence and gr::Block::progress, and the default
-# alignment of gr::allocator::Aligned. It resolves to
-# std::hardware_destructive_interference_size, which this armv7 toolchain
-# reports as 32 while every tested host is 64. Two things break at 32:
-# SimdFFT::transform() hard-requires 64-byte alignment and throws
-# "input is not 64-bytes aligned" out of fft.hpp, which terminates the whole
-# gr4cp_server process; and the value has to be identical in every binary
-# that shares those types, which upstream states on the option itself.
-# gnuradio4.pc does not carry the define, so pkg-config consumers would
-# otherwise silently disagree with the library - hence it is set here for
-# every package in the chain, not just the ones that use the CMake package.
+# GR_CACHE_LINE_SIZE=64 comes from core's CMake package (gnuradio-meta's
+# interface), see gnuradio4-core.mk; it must not be set again here.
 
 GNURADIO4_CONTROL_PLANE_CONF_OPTS = \
 	-DENABLE_TESTING=OFF \
 	-DGR4CP_ENABLE_GR4_CATALOG=ON \
 	-DWARNINGS_AS_ERRORS=OFF \
 	-DUSE_CCACHE=OFF \
-	-DCMAKE_CXX_FLAGS="$(TARGET_CXXFLAGS) -DBOOST_BEAST_USE_STD_STRING_VIEW -DGR_CACHE_LINE_SIZE=64"
+	-DCMAKE_CXX_FLAGS="$(TARGET_CXXFLAGS) -DBOOST_BEAST_USE_STD_STRING_VIEW"
 
 # Nothing goes into the rootfs. The rootfs is a cpio.xz ramdisk unpacked
 # whole into RAM at every boot, and GR4 is about 75 MB stripped with the
@@ -75,7 +67,9 @@ GNURADIO4_CONTROL_PLANE_CONF_OPTS = \
 # to staging only.
 #
 # Only shared objects and the two executables are taken; the static archives
-# and headers in staging are development artifacts. Stripping is done here
+# and headers in staging are development artifacts. The libraries are globbed
+# by prefix rather than listed: main added libgnuradio-shared-state.so, and a
+# missing one would only show on the board, as a loader error. Stripping is done here
 # because Buildroot only strips what it installs into the rootfs, and these
 # files never go there. The libraries have no versioned SONAME symlinks,
 # which matters: the destination is FAT and cannot store a symlink.
@@ -83,10 +77,8 @@ GNURADIO4_CONTROL_PLANE_INSTALL_TARGET = NO
 GNURADIO4_CONTROL_PLANE_INSTALL_IMAGES = YES
 
 GNURADIO4_CONTROL_PLANE_SD_LIBS = \
-	libgr4cp_core.so \
-	libgr4cp_cli.so \
-	libgnuradio-plugin.so \
-	libgnuradio-blocklib-core.so
+	libgr4cp_*.so \
+	libgnuradio-*.so
 
 # brotli is the one library gr4cp_server needs that a stock rootfs for these
 # boards does not already carry (openssl, zlib, libstdc++ and the rest are
@@ -109,8 +101,8 @@ define GNURADIO4_CONTROL_PLANE_INSTALL_IMAGES_CMDS
 	for b in gr4cp_server gr4cp-cli; do \
 		cp -L $(STAGING_DIR)/usr/bin/$$b $(BINARIES_DIR)/gr4/bin/$$b; \
 	done
-	for l in $(GNURADIO4_CONTROL_PLANE_SD_LIBS); do \
-		cp -L $(STAGING_DIR)/usr/lib/$$l $(BINARIES_DIR)/gr4/lib/$$l; \
+	for l in $(addprefix $(STAGING_DIR)/usr/lib/,$(GNURADIO4_CONTROL_PLANE_SD_LIBS)); do \
+		cp -L $$l $(BINARIES_DIR)/gr4/lib/; \
 	done
 	for l in $(GNURADIO4_CONTROL_PLANE_SD_SYSLIBS); do \
 		cp -L $(STAGING_DIR)/usr/lib/$$l $(BINARIES_DIR)/gr4/lib/$$l; \
