@@ -25,6 +25,10 @@
 # needs the !!float32 tag. The untagged rates and frequencies below are all
 # exact in a float (any FM frequency on a 10 kHz step is), so they need none.
 #
+# Enumerations are spelt in snake_case since main: the spectrum window is
+# blackman_harris, not BlackmanHarris, and an unknown name refuses the session
+# at prepare time with the list of accepted names.
+#
 # tau is 50 us, the European de-emphasis; North America uses 75 us.
 
 blocks:
@@ -102,7 +106,7 @@ blocks:
       center_freq: 101400000.0
       fft_size: 1024
       num_averages: 4
-      window: BlackmanHarris
+      window: blackman_harris
       output_in_db: true
       persistence: true
       update_ms: 50

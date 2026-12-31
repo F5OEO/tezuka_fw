@@ -144,7 +144,9 @@ instance name: main's serializer writes `name: "rx"` and `["rx", out, ...]`.
 | The patched code is in the outputs | `libgr4cp_core.so` carries the `/sessions/.../graph` route; the bundle carries the import button and the cancelled-run message; `index.html` carries the `fm-player` link |
 | Studio change is tested | On `58d52bd` + the patch: `tsc -b` clean, the whole vitest suite 809/809 |
 | control-plane 0002 has a regression test | Written, never run: GTest is not installed on the dev host |
-| It runs on the board | **Not done.** Nothing of main has run on hardware yet |
+| It runs on the board | FISHBall 7020 at 10.0.0.58, 2026-12-31, SD tree from that build: the API answers 2 s after start (RC3: ~40 s), the catalogue lists 583 block types, Studio loads on :8090. The FM chain with a SignalGenerator in place of the radio runs: start returns both streams (0002), `/graph` returns the source (0001), audio and spectrum flow through nginx |
+| The radio path | **Not tested.** That board booted the RX-only minimal bitstream (`minimal_top.bin`, `fishball-cmos.dtb`); Soapy's `tezuka` driver finds no local device there ("no device found in this context") whatever the GR4 version |
+| Throughput | The radio-less FM test is CPU-bound on that board (zynqrx and maia-httpd running too): audio at 73 % of real time on main against 77 % on RC3 with the same graph, so no clear regression. RC3 reached 100 % with the real radio at 1.2 MS/s |
 
 `gr4/` is 131 MB where the RC3 build was 75 MB: every plugin is 1.5 to 2
 times larger and two families are new (Measurement, OFDM). Some of it may be
