@@ -1,0 +1,9 @@
+config BR2_PACKAGE_BOOST_EXT_UT
+	bool "boost-ext-ut"
+	help
+	  Boost.UT (boost-ext/ut), a header-only C++ unit test framework.
+
+	  GNU Radio 4 requires it at configure time even when tests are
+	  disabled. Headers are installed to staging only.
+
+	  https://github.com/boost-ext/ut

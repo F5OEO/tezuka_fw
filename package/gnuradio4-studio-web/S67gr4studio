@@ -1,0 +1,159 @@
+#!/bin/sh
+#
+# GNU Radio 4 control plane + Studio web front end.
+#
+# Both the server and the web bundle live on the SD card's FAT partition, so
+# this must run after S20fat-mount. S65sdroxide already occupies 65.
+#
+# gr4cp_server is started in the background and NOT waited for: building the
+# block catalog forks once per block and takes about 31 s on this board, and
+# blocking rcS for that long would delay every later init script. nginx comes
+# up immediately and /api answers 502 until the backend is ready.
+
+GR4_ROOT=/boot/gr4
+GR4_WEB=/boot/gr4-web
+BACKEND_PORT=8081
+PIDFILE=/tmp/gr4cp_server.pid
+# Optional: a flowgraph to bring up automatically. Absent by default --
+# /boot/gr4/examples holds candidates, and copying one here is what enables
+# it. It lives on the SD card rather than the ramdisk so it survives reboots.
+AUTOSTART=$GR4_ROOT/autostart.yaml
+AUTOSTART_PIDFILE=/tmp/gr4-autostart.pid
+# Logs live on the SD card, not the ramdisk. The control plane has twice
+# disappeared mid-session -- once wedged with its API refusing connections,
+# once gone outright -- and a log under /tmp is destroyed by the very restart
+# or reboot used to recover, so it can never hold the evidence of the death.
+# Each start rotates the previous file to .1 and keeps only that: this is a
+# FAT partition, where unbounded growth is a worse failure than losing the
+# older copy.
+LOG_DIR=$GR4_ROOT/log
+SERVER_LOG=$LOG_DIR/gr4cp_server.log
+AUTOSTART_LOG=$LOG_DIR/autostart.log
+
+rotate_log() {
+	[ -f "$1" ] && mv -f "$1" "$1.1"
+	return 0
+}
+
+start() {
+	[ -x "$GR4_ROOT/bin/gr4cp_server" ] || exit 0
+
+	echo "Starting gr4cp_server on 127.0.0.1:$BACKEND_PORT"
+	# shellcheck source=/dev/null
+	. "$GR4_ROOT/gr4-env.sh"
+	mkdir -p "$LOG_DIR"
+	rotate_log "$SERVER_LOG"
+	echo "=== gr4cp_server starting $(date -u '+%Y-%m-%dT%H:%M:%SZ') ===" >"$SERVER_LOG"
+	# `start-stop-daemon -b` closes stdout and stderr before it execs, so a
+	# redirect written here would be discarded -- which is exactly why the
+	# old `>/tmp/gr4cp_server.log` on the fallback branch never produced a
+	# file: the primary branch always succeeded. Hand it a shell that
+	# reopens both onto the log and then `exec`s, so the pidfile still names
+	# the server itself and `stop` keeps working unchanged.
+	GR4CP_PORT=$BACKEND_PORT start-stop-daemon -S -b -m -p "$PIDFILE" \
+		-x /bin/sh -- -c "exec '$GR4_ROOT/bin/gr4cp_server' >>'$SERVER_LOG' 2>&1" 2>/dev/null \
+		|| { GR4CP_PORT=$BACKEND_PORT setsid "$GR4_ROOT/bin/gr4cp_server" \
+			>>"$SERVER_LOG" 2>&1 </dev/null & echo $! > "$PIDFILE"; }
+
+	# Autostart runs in the background on purpose: gr4cp_server needs about
+	# 36 s to build its block catalog, and the API 404s until it is ready.
+	# Waiting for that in rcS would delay every later init script, which is
+	# the same reason the server itself is not waited for above.
+	if [ -r "$AUTOSTART" ] && [ -x "$GR4_ROOT/bin/gr4cp-cli" ]; then
+		echo "Autostarting $AUTOSTART once the catalog is ready"
+		rotate_log "$AUTOSTART_LOG"
+		(
+			url="http://127.0.0.1:$BACKEND_PORT"
+			i=0
+			while [ "$i" -lt 60 ]; do
+				curl -sf -o /dev/null "$url/sessions" && break
+				i=$((i + 1))
+				sleep 2
+			done
+			if [ "$i" -ge 60 ]; then
+				echo "control plane never came up; not autostarting"
+				exit 1
+			fi
+			id=$("$GR4_ROOT/bin/gr4cp-cli" sessions create --file "$AUTOSTART" \
+				--name autostart --url "$url" |
+				sed -n 's/.*"id": "\(sess_[0-9a-f]*\)".*/\1/p')
+			if [ -z "$id" ]; then
+				echo "session create failed"
+				exit 1
+			fi
+			"$GR4_ROOT/bin/gr4cp-cli" sessions start "$id" --url "$url"
+			echo "autostarted $id"
+		) >"$AUTOSTART_LOG" 2>&1 &
+		echo $! > "$AUTOSTART_PIDFILE"
+	fi
+
+	if [ -d "$GR4_WEB" ] && [ -x /usr/sbin/nginx ]; then
+		mkdir -p /tmp/nginx/client_body /tmp/nginx/proxy \
+			/tmp/nginx/fastcgi /tmp/nginx/scgi /tmp/nginx/uwsgi \
+			/tmp/nginx/conf.d
+		# The :8443 TLS server is opt-in at runtime: nginx refuses to start at
+		# all when a referenced certificate is missing, which would take the
+		# plaintext :8090 port down with it. maia-sdr writes this pair into
+		# JFFS2 on first boot; without it we simply serve plaintext.
+		rm -f /tmp/nginx/conf.d/gr4-studio-tls.conf
+		if [ -r /mnt/jffs2/maia-httpd.crt ] && [ -r /mnt/jffs2/maia-httpd.key ] \
+			&& nginx -V 2>&1 | grep -q http_ssl_module; then
+			cp /etc/nginx/gr4-studio-tls.conf /tmp/nginx/conf.d/
+			echo "Studio TLS enabled on :8443 (maia-sdr certificate)"
+		fi
+		# nginx's own S50nginx has already started a master process from this
+		# very same /etc/nginx/nginx.conf -- the studio-web package replaces
+		# nginx's shipped config, so S50 is effectively starting Studio's
+		# front end 17 slots earlier. Starting a second master here only
+		# prints "bind() to 0.0.0.0:8090 failed (98: Address already in use)"
+		# five times on the console before giving up, so reload the running
+		# one instead and start nginx only when nothing holds the pidfile.
+		if [ -f /tmp/nginx.pid ] && kill -0 "$(cat /tmp/nginx.pid)" 2>/dev/null; then
+			echo "Reloading nginx for Studio on :8090"
+			/usr/sbin/nginx -c /etc/nginx/nginx.conf -s reload
+		else
+			echo "Starting nginx for Studio on :8090"
+			/usr/sbin/nginx -c /etc/nginx/nginx.conf
+		fi
+	fi
+}
+
+stop() {
+	if [ -f "$AUTOSTART_PIDFILE" ]; then
+		kill "$(cat "$AUTOSTART_PIDFILE")" 2>/dev/null
+		rm -f "$AUTOSTART_PIDFILE"
+	fi
+	if [ -x /usr/sbin/nginx ] && [ -f /tmp/nginx.pid ]; then
+		echo "Stopping nginx"
+		pid=$(cat /tmp/nginx.pid)
+		/usr/sbin/nginx -c /etc/nginx/nginx.conf -s quit 2>/dev/null \
+			|| kill "$pid" 2>/dev/null
+		# `quit` is graceful: the master keeps the listening sockets until its
+		# workers finish. A restart that calls start() straight afterwards finds
+		# :8090 still bound, fails to bind, and exits -- leaving no nginx at all.
+		# Wait for the old master to actually go away.
+		i=0
+		while [ "$i" -lt 20 ] && kill -0 "$pid" 2>/dev/null; do
+			i=$((i + 1))
+			sleep 1
+		done
+		kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
+		rm -f /tmp/nginx.pid
+	fi
+	if [ -f "$PIDFILE" ]; then
+		echo "Stopping gr4cp_server"
+		kill "$(cat "$PIDFILE")" 2>/dev/null
+		rm -f "$PIDFILE"
+	else
+		killall gr4cp_server 2>/dev/null
+	fi
+}
+
+case "$1" in
+	start) start ;;
+	stop) stop ;;
+	restart|reload) stop; start ;;
+	*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
+esac
+
+exit 0

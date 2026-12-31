@@ -1,0 +1,30 @@
+config BR2_PACKAGE_GNURADIO4_CORE
+	bool "gnuradio4-core"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_14
+	select BR2_PACKAGE_CPP_HTTPLIB
+	select BR2_PACKAGE_VIR_SIMD
+	select BR2_PACKAGE_BOOST_EXT_UT
+	help
+	  GNU Radio 4 core: the runtime, scheduler, graph and block model,
+	  the plugin system and the installed development SDK.
+
+	  https://github.com/gnuradio/gnuradio4-core
+
+if BR2_PACKAGE_GNURADIO4_CORE
+
+config BR2_PACKAGE_GNURADIO4_CORE_TOOLS
+	bool "command line tools"
+	help
+	  Install grinfo, rungraph and graphdoc on the target.
+
+	  grinfo is the quickest way to confirm the installed plugin
+	  catalog is visible on the board. These add to the size of a
+	  cpio.xz ramdisk rootfs, so they are off by default.
+
+endif
+
+comment "gnuradio4-core needs a toolchain w/ C++23 support (gcc >= 14), threads, C++"
+	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_HAS_THREADS \
+		|| !BR2_TOOLCHAIN_GCC_AT_LEAST_14

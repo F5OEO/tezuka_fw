@@ -1,0 +1,36 @@
+From: tezuka_fw
+Subject: [PATCH] thread_affinity: fix std::min type mismatch on 32-bit targets
+
+setProcessName() clamps the name with std::min(15LU, processName.size()).
+15LU is unsigned long, while std::string_view::size_type is unsigned int on
+a 32-bit target such as arm-buildroot-linux-gnueabihf, so template argument
+deduction for std::min fails:
+
+  error: no matching function for call to
+         min(long unsigned int, std::basic_string_view<char>::size_type)
+  note: deduced conflicting types for parameter const _Tp
+        (long unsigned int and std::basic_string_view<char>::size_type
+         {aka unsigned int})
+
+On LP64 hosts both arguments are unsigned long, which is why this only
+breaks when cross-compiling for 32-bit.
+
+Spell the template argument explicitly, matching how the rest of this file
+already handles the same problem (see the static_cast<size_t> calls in
+getThreadAffinity() and setThreadAffinity()).
+
+Upstream-status: not submitted
+
+Signed-off-by: tezuka_fw
+---
+--- a/core/include/gnuradio-4.0/thread/thread_affinity.hpp	2026-11-21 16:39:51.978720788 +0100
++++ b/core/include/gnuradio-4.0/thread/thread_affinity.hpp	2026-11-21 16:39:51.982720788 +0100
+@@ -133,7 +133,7 @@
+     if (!out.is_open()) {
+         throw std::system_error(THREAD_UNINITIALISED, thread_exception(), std::format("setProcessName({},{})", processName, pid));
+     }
+-    out << std::string{processName.cbegin(), std::min(15LU, processName.size())};
++    out << std::string{processName.cbegin(), std::min<std::size_t>(15U, processName.size())};
+     out.close();
+ }
+ #else

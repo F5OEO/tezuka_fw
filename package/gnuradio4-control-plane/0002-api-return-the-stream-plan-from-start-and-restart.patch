@@ -1,0 +1,109 @@
+From: tezuka_fw
+Subject: [PATCH] api: return the stream plan from start and restart
+
+POST /sessions/<id>/start and .../restart answered with a session
+record that omitted `streams`, while GET /sessions and GET
+/sessions/<id> included it.
+
+Leaving it out is not merely terse: a client cannot distinguish "this
+session exports no managed streams" from "this response does not say".
+Studio reads the absent field as the former and falls back to the block
+catalogue's default endpoint -- ws://127.0.0.1:18084/audio -- which
+nothing serves. Its audio panel then retries that dead address forever
+while the session streams happily on its real path, and it never
+self-heals. On the FISHBall board this showed up as an FM receiver with
+a live spectrum and permanent silence after any stop/start cycle;
+linking a tab to a session worked only because that record came from
+the list endpoint instead.
+
+The plan is ready by the time these return: SessionService::start runs
+prepare and start synchronously, and prepare_locked fills
+stream_bindings before the lifecycle phase becomes Running.
+
+Upstream-status: not submitted
+
+Signed-off-by: tezuka_fw
+---
+--- a/src/api/http_server.cpp
++++ b/src/api/http_server.cpp
+@@ -509,11 +509,26 @@
+                       });
+                   });
+ 
++    // start and restart answer with the stream plan, exactly as GET /sessions
++    // and GET /sessions/<id> do.
++    //
++    // Leaving it out is not merely terse: a browser cannot distinguish "this
++    // session exports no managed streams" from "this response does not say".
++    // Studio reads the absent field as the former and falls back to the block
++    // catalogue's default endpoint -- `ws://127.0.0.1:18084/audio` -- which
++    // nothing serves, so its audio panel retries a dead address forever while
++    // the session streams happily on its real path. Linking a tab to a session
++    // works only because that record came from the list endpoint instead.
++    //
++    // The plan is ready by the time these return: SessionService::start runs
++    // prepare and start synchronously, and prepare_locked fills
++    // stream_bindings before the lifecycle phase becomes Running.
+     server.Post(R"(/sessions/([A-Za-z0-9_]+)/start)",
+                 [&session_service](const httplib::Request& request, httplib::Response& response) {
+                     execute(response, [&]() {
++                        const auto session = session_service.start(request.matches[1].str());
+                         set_json_response(response,
+-                                          session_to_json(session_service.start(request.matches[1].str())));
++                                          session_to_json(session, session_service.active_stream_plan(session.id)));
+                     });
+                 });
+ 
+@@ -528,8 +543,9 @@
+     server.Post(R"(/sessions/([A-Za-z0-9_]+)/restart)",
+                 [&session_service](const httplib::Request& request, httplib::Response& response) {
+                     execute(response, [&]() {
++                        const auto session = session_service.restart(request.matches[1].str());
+                         set_json_response(response,
+-                                          session_to_json(session_service.restart(request.matches[1].str())));
++                                          session_to_json(session, session_service.active_stream_plan(session.id)));
+                     });
+                 });
+ 
+--- a/test/http_api_test.cpp
++++ b/test/http_api_test.cpp
+@@ -948,6 +948,39 @@
+     ASSERT_FALSE(body["data"].empty());
+ }
+ 
++TEST_F(RealRuntimeHttpApiTest, StartAndRestartResponsesCarryTheStreamPlan) {
++    if (!block_is_registered(kStudioSeriesSinkId)) {
++        GTEST_SKIP() << "block not registered: " << kStudioSeriesSinkId;
++    }
++
++    const auto created = create_session_with_graph(compatibility_studio_http_poll_graph());
++    const auto id = created["id"].get<std::string>();
++
++    // A client cannot distinguish "this session exports no managed streams"
++    // from "this response does not mention them". Studio reads the absent
++    // field as the former, binds its panel to the block catalogue's default
++    // endpoint instead of the session route, and then retries that dead
++    // address forever -- the session streams fine, but nothing listens to it.
++    // Only GET used to carry the plan, so a stop/start cycle broke playback
++    // while linking a tab (which reads the list endpoint) kept working.
++    const auto started = client->Post(("/sessions/" + id + "/start").c_str(), "", "application/json");
++    ASSERT_TRUE(started);
++    ASSERT_EQ(started->status, 200);
++    const auto start_body = parse_json(started);
++    ASSERT_TRUE(start_body.contains("streams")) << "start response must carry the stream plan";
++    ASSERT_EQ(start_body["streams"].size(), 1U);
++    EXPECT_EQ(start_body["streams"][0]["id"], "series0");
++    EXPECT_EQ(start_body["streams"][0]["path"], "/sessions/" + id + "/streams/series0/http");
++
++    const auto restarted = client->Post(("/sessions/" + id + "/restart").c_str(), "", "application/json");
++    ASSERT_TRUE(restarted);
++    ASSERT_EQ(restarted->status, 200);
++    const auto restart_body = parse_json(restarted);
++    ASSERT_TRUE(restart_body.contains("streams")) << "restart response must carry the stream plan";
++    ASSERT_EQ(restart_body["streams"].size(), 1U);
++    EXPECT_EQ(restart_body["streams"][0]["path"], "/sessions/" + id + "/streams/series0/http");
++}
++
+ TEST_F(RealRuntimeHttpApiTest, CompatibilityStudioSinkStopRemovesBrowserRoute) {
+     if (!block_is_registered(kStudioSeriesSinkId)) {
+         GTEST_SKIP() << "block not registered: " << kStudioSeriesSinkId;

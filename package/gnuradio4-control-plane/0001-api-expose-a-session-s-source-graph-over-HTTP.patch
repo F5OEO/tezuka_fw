@@ -1,0 +1,49 @@
+From: tezuka_fw
+Subject: [PATCH] api: expose a session's source graph over HTTP
+
+Sessions already carry the flowgraph they were created from in
+`grc_content`, but nothing ever served it, so the field was write-only.
+A client that did not author the session had no way to see what the
+running flowgraph actually is: Studio opening a session created by
+gr4cp-cli (which is how the board's autostart brings up the FM
+receiver), a dashboard, or an operator with curl.
+
+Neither existing endpoint answers "what is this session running". The
+catalogue endpoints describe block *types*, and /sessions/<id>
+describes state and streams.
+
+This is what lets Studio import a running session into an editable tab.
+
+Upstream-status: not submitted
+
+Signed-off-by: tezuka_fw
+---
+--- a/src/api/http_server.cpp
++++ b/src/api/http_server.cpp
+@@ -481,6 +481,26 @@ void register_routes(httplib::Server& server,
+                    });
+                });
+ 
++    // The graph a session was created from. Sessions already carry their
++    // source in `grc_content`; without a route it was write-only, so a client
++    // that did not author the session -- Studio opening one created by
++    // gr4cp-cli, a dashboard, an operator with curl -- had no way to see what
++    // the running flowgraph actually is. The catalogue endpoints describe
++    // block *types*, and /sessions/<id> describes state and streams; neither
++    // answers "what is this session running".
++    server.Get(R"(/sessions/([A-Za-z0-9_]+)/graph)",
++               [&session_service](const httplib::Request& request, httplib::Response& response) {
++                   execute(response, [&]() {
++                       const auto session = session_service.get(request.matches[1].str());
++                       set_json_response(response,
++                                         Json{
++                                             {"id", session.id},
++                                             {"name", session.name},
++                                             {"grc", session.grc_content},
++                                         });
++                   });
++               });
++
+     server.Delete(R"(/sessions/([A-Za-z0-9_]+))",
+                   [&session_service](const httplib::Request& request, httplib::Response& response) {
+                       execute(response, [&]() {

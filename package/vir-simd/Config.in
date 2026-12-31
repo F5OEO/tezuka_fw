@@ -1,0 +1,10 @@
+config BR2_PACKAGE_VIR_SIMD
+	bool "vir-simd"
+	help
+	  vir::simd, a std::experimental::simd implementation. GNU Radio 4
+	  uses it for portable SIMD instead of compiler intrinsics, which is
+	  what lets the same sources vectorise on armv7 NEON.
+
+	  Headers are installed to staging only; nothing lands on the target.
+
+	  https://github.com/mattkretz/vir-simd

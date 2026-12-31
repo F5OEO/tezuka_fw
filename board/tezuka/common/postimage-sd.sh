@@ -94,4 +94,24 @@ if [ -d "$BIN_DIR/sdroxide-web" ]; then
     cp -a "$BIN_DIR/sdroxide-web" "$SDIMGDIR/sdroxide-web"
 fi
 
+# gnuradio4 (package/gnuradio4-*): same reasoning as sdroxide above -- about
+# 75 MB stripped, which this ramdisk rootfs would have to hold in RAM, so the
+# packages install to BINARIES_DIR instead of the target and the whole gr4/
+# tree is copied onto the FAT partition here. On the running board it is
+# /boot/gr4; source /boot/gr4/gr4-env.sh to put its bin/ on PATH and point
+# the loader and the block plugin search at it. Only present when
+# BR2_PACKAGE_GNURADIO4_CONTROL_PLANE is enabled for this board.
+if [ -d "$BIN_DIR/gr4" ]; then
+    rm -rf "$SDIMGDIR/gr4"
+    cp -a "$BIN_DIR/gr4" "$SDIMGDIR/gr4"
+fi
+
+# gnuradio4-studio-web: the Studio browser bundle (architecture independent
+# static files, about 1.5 MB). Same SD-card treatment as gr4/ above; nginx in
+# the rootfs serves it from /boot/gr4-web and proxies /api to gr4cp_server.
+if [ -d "$BIN_DIR/gr4-web" ]; then
+    rm -rf "$SDIMGDIR/gr4-web"
+    cp -a "$BIN_DIR/gr4-web" "$SDIMGDIR/gr4-web"
+fi
+
 
