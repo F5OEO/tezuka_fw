@@ -5,6 +5,17 @@ started from. RC3 (2026-09-22) is still the latest release, but main has moved
 past it by hundreds of commits per component and the superbuild's own
 manifest on main no longer pins anything (`REF main` everywhere).
 
+## Toolchain
+
+GR4 main is C++23 (`CMAKE_CXX_STANDARD 23`, required) and links
+`libstdc++exp`. The packages depend on `BR2_TOOLCHAIN_GCC_AT_LEAST_14`, which
+matches what upstream builds main with: the superbuild CI below runs
+"Ubuntu 24.04 | GCC 14". On the target, only GCC 15 has been tried: every
+tezuka defconfig uses the Bootlin `armv7-eabihf--glibc--bleeding-edge-2025.08-1`
+toolchain, GCC 15.1.0, which built the SD tree that runs on the FISHBall 7020.
+This Buildroot (2026.05.2) also offers Bootlin stable (GCC 14) and internal
+GCC 13.4, 14.4 and 15.3; none of these has built GR4 main for armv7 here.
+
 ## The pins: one tested set
 
 The components are not pinned at four unrelated HEADs. They are the commits
