@@ -4,6 +4,8 @@ config BR2_PACKAGE_KALIBRATE
         select BR2_PACKAGE_FFTW 
         select BR2_PACKAGE_FFTW_DOUBLE
         select BR2_PACKAGE_FFTW_FAST
+        select BR2_PACKAGE_LIBIIO
+        select BR2_PACKAGE_LIBUSB
              help
           kalibrate calibration tool
 
