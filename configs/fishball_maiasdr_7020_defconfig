@@ -173,25 +173,3 @@ BR2_PACKAGE_FBTERM=y
 # the mosquitto.conf websocket listeners the dashboard depends on.
 # See plutoplus_maiasdr_defconfig / commit b7b03a3 for the original fix.
 BR2_PACKAGE_MOSQUITTO_WS_LIBWS=y
-
-# GNU Radio 4 control plane (gr4cp_server / gr4cp-cli). Selecting it pulls in
-# gnuradio4-blocks and -core plus boost, json-for-modern-cpp and cpp-httplib.
-# None of GR4 enters the rootfs: about 75 MB stripped would be resident RAM in
-# this cpio.xz ramdisk, so postimage-sd.sh puts it on the SD card's FAT
-# partition as gr4/, reached at /boot/gr4 on the running board.
-# What does land in the rootfs is small: brotli (a new dependency of
-# gr4cp_server, also bundled in gr4/lib) and, with gnuradio4-studio-web below,
-# nginx, its configuration and the S67gr4studio init script.
-BR2_PACKAGE_GNURADIO4_CONTROL_PLANE=y
-
-# Browser accessible Studio: the Vite bundle goes on the SD card beside gr4/,
-# nginx (in the rootfs, a few hundred kB) serves it on :8090 and proxies
-# /api to gr4cp_server on :8081. S67gr4studio starts both at boot.
-BR2_PACKAGE_GNURADIO4_STUDIO_WEB=y
-
-# Studio's gr::studio::* visualisation sinks, built for armv7. Without them
-# the catalogue the board serves has no plot sink at all and the browser
-# frontend can draw nothing; StudioPowerSpectrumSink is the one that does
-# phosphor persistence. Goes on the SD card with the rest of GR4, not in the
-# ramdisk rootfs.
-BR2_PACKAGE_GNURADIO4_STUDIO_BLOCKS=y

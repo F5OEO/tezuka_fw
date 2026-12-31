@@ -37,6 +37,18 @@ select BR2_PACKAGE_SOAPY_SDR_APPS
 #Signal classifier
 select BR2_PACKAGE_CLASSIFIER
 
+#GNU Radio 4: gr4cp_server/gr4cp-cli, the Studio web front end and its
+#gr::studio::* plot sinks. Only the boards with the SD distribution select
+#these tools (through maiasdr-fw; the QSPI-only mini boards take
+#TEZUKA_COMMON_TOOLS_MINI). None of GR4 enters the cpio.xz ramdisk: about
+#130 MB that would stay resident in RAM, so postimage-sd.sh puts it on the
+#SD card's FAT partition as gr4/ and gr4-web/, reached at /boot on the board.
+#The rootfs gets only brotli, nginx, its configuration and S67gr4studio.
+#Guarded by the packages' own dependencies, which a select does not check.
+select BR2_PACKAGE_GNURADIO4_CONTROL_PLANE if BR2_INSTALL_LIBSTDCPP && BR2_TOOLCHAIN_HAS_THREADS && BR2_TOOLCHAIN_GCC_AT_LEAST_14 && !BR2_STATIC_LIBS
+select BR2_PACKAGE_GNURADIO4_STUDIO_BLOCKS if BR2_INSTALL_LIBSTDCPP && BR2_TOOLCHAIN_HAS_THREADS && BR2_TOOLCHAIN_GCC_AT_LEAST_14 && !BR2_STATIC_LIBS
+select BR2_PACKAGE_GNURADIO4_STUDIO_WEB if BR2_INSTALL_LIBSTDCPP && BR2_TOOLCHAIN_HAS_THREADS && BR2_TOOLCHAIN_GCC_AT_LEAST_14 && !BR2_STATIC_LIBS
+
 select BR2_PACKAGE_MEMTESTER
 	help
 	  "Tezuka common tools"
