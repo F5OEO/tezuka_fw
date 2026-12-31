@@ -4,9 +4,9 @@
 #
 ################################################################################
 
-# Same maint-4.0 Studio pin the gnuradio4 superbuild manifest uses, so the
-# frontend matches the API of the gnuradio4-control-plane pin shipped here.
-GNURADIO4_STUDIO_WEB_VERSION = 006923a25f031e7c7cbae634ecaca4c5c75e3280
+# Studio pin of the tested set in gnuradio4-core.mk, so the frontend matches
+# the API of the gnuradio4-control-plane pin shipped here.
+GNURADIO4_STUDIO_WEB_VERSION = 58d52bdf97851a708cf92f8e3aeceb40d28d3cd2
 GNURADIO4_STUDIO_WEB_SITE = $(call github,gnuradio,gnuradio4-studio,$(GNURADIO4_STUDIO_WEB_VERSION))
 GNURADIO4_STUDIO_WEB_LICENSE = MIT
 GNURADIO4_STUDIO_WEB_LICENSE_FILES = LICENSE

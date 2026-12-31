@@ -11,12 +11,12 @@ VIR_SIMD_LICENSE_FILES = LICENSE
 VIR_SIMD_INSTALL_STAGING = YES
 VIR_SIMD_INSTALL_TARGET = NO
 
-# Header only. With GR_USE_FETCHCONTENT_DEPS=OFF, gnuradio4-core locates this
-# through find_path(vir-simd_SOURCE_DIR vir/simd.h), so the headers only have
-# to exist in staging; no CMake package config is involved.
-define VIR_SIMD_INSTALL_STAGING_CMDS
-	$(INSTALL) -d -m 0755 $(STAGING_DIR)/usr/include/vir
-	cp -dpfr $(@D)/vir/. $(STAGING_DIR)/usr/include/vir/
-endef
+# Header only, but built as a CMake package: GR4 main finds it with
+# find_package(vir-simd CONFIG REQUIRED), and vir-simd's own install writes
+# lib/cmake/vir-simd/vir-simd-config.cmake. The test targets are
+# EXCLUDE_FROM_ALL, so nothing is compiled.
+#
+# 0001 is upstream's <bit> include fix, the one patch of gnuradio4-deps'
+# vir-simd series that is not MSVC specific.
 
-$(eval $(generic-package))
+$(eval $(cmake-package))

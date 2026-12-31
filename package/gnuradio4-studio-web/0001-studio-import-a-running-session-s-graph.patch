@@ -87,28 +87,28 @@ index 0000000..461bc4a
 +  return 'Run canceled: the document was not saved, so no session was created. Save the graph, then press Run.';
 +}
 diff --git a/src/app/studio-page.tsx b/src/app/studio-page.tsx
-index e21ebd8..e3a643e 100644
+index c48e6ec..8a99b24 100644
 --- a/src/app/studio-page.tsx
 +++ b/src/app/studio-page.tsx
-@@ -48,6 +48,9 @@ import { useEditorStore } from '../features/graph-editor/store/editorStore';
+@@ -53,6 +53,9 @@ import { useEditorStore } from '../features/graph-editor/store/editorStore';
  import { getVirtualRoutingBlockDetails } from '../features/graph-editor/model/virtual-routing';
  import { InspectorPanel } from '../features/inspector/inspector-panel';
  import { GlobalSessionsDrawer } from '../features/runtime-session/components/global-sessions-drawer';
 +import { getSessionGraph } from '../lib/api/session-graph';
 +import { flowgraphSourceToDocument } from '../features/graph-document/model/from-flowgraph-source';
 +import { editorGraphFromDocument } from '../features/graph-document/model/toEditor';
+ import { propagateRuntimeSettings } from '../features/runtime-session/model/propagate-runtime-settings';
  import { resolveCurrentSessionStudioBindingView } from '../features/runtime-session/model/runtime-binding-resolution';
  import { useRuntimeSessionStore } from '../features/runtime-session/store/runtimeSessionStore';
- import { setBlockSettings } from '../lib/api/block-settings';
-@@ -91,6 +94,7 @@ import {
- } from '../features/application/runtime/display-application-launch';
+@@ -98,6 +101,7 @@ import {
+ import { effectiveApplicationMode } from '../features/application/runtime/application-mode';
  import { SidePanelToggleButton } from '../components/side-panel-toggle-button';
  import { getStudioShellGridTemplate } from './side-panel-layout';
 +import { runAbortedStatusMessage } from './run-save-feedback';
- 
- type ConnectionStatus = 'idle' | 'loading' | 'connected' | 'error';
- type CenterViewMode = 'graph' | 'variables' | 'workspace' | 'application';
-@@ -1085,6 +1089,45 @@ export function StudioPage() {
+ import { createRecentDocuments, type RecentDocument } from '../features/document-file/recent-documents';
+ import { RecentDocumentsDialog } from '../features/document-file/recent-documents-dialog';
+ import { RecentDocumentsMenu } from '../features/document-file/recent-documents-menu';
+@@ -1082,6 +1086,46 @@ export function StudioPage() {
      setLastStatusMessage(`New tab: ${tab.document.displayName}`);
    };
  
@@ -151,10 +151,11 @@ index e21ebd8..e3a643e 100644
 +    }
 +  };
 +
-   const handleNewCommand = () => {
-     handleCreateTab();
-   };
-@@ -1302,6 +1345,10 @@ export function StudioPage() {
++
+   const handleOpenCommand = async (recent?: RecentDocument, locate = false): Promise<boolean> => {
+     setOpening(true);
+     setLastError(null);
+@@ -1264,6 +1308,10 @@ export function StudioPage() {
        if (saveResult.kind !== 'success') {
          displayLaunchWindowRef.current?.close();
          displayLaunchWindowRef.current = null;
@@ -165,8 +166,8 @@ index e21ebd8..e3a643e 100644
          return;
        }
      }
-@@ -1758,6 +1805,7 @@ export function StudioPage() {
-       <BackendConsoleDrawer />
+@@ -1814,6 +1862,7 @@ export function StudioPage() {
+       )}
  
        <GlobalSessionsDrawer
 +        onImportGraph={handleImportSessionGraph}
@@ -175,10 +176,10 @@ index e21ebd8..e3a643e 100644
          onJumpToTab={setActiveTab}
 diff --git a/src/features/graph-document/model/from-flowgraph-source.submission.test.ts b/src/features/graph-document/model/from-flowgraph-source.submission.test.ts
 new file mode 100644
-index 0000000..92ca942
+index 0000000..503e376
 --- /dev/null
 +++ b/src/features/graph-document/model/from-flowgraph-source.submission.test.ts
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,143 @@
 +/**
 + * Import -> submit, end to end.
 + *
@@ -285,7 +286,11 @@ index 0000000..92ca942
 +    const content = submitImported(FM_RADIO_SOURCE);
 +
 +    for (const name of ['rx', 'rot', 'chan', 'demod', 'audiodec', 'deemph', 'speaker', 'spectrum']) {
-+      expect(content, `instance name "${name}" must survive import and submission`).toContain(`name: ${name}`);
++      // The serializer may quote the name (upstream quotes every instance
++      // name since the &/*/! fix); what matters is that it survives.
++      expect(content, `instance name "${name}" must survive import and submission`).toMatch(
++        new RegExp(`name: "?${name}"?\\n`),
++      );
 +    }
 +  });
 +
@@ -314,8 +319,8 @@ index 0000000..92ca942
 +  it('preserves the signal path so the audio sink is still fed', () => {
 +    const content = submitImported(FM_RADIO_SOURCE);
 +
-+    expect(content).toContain('[deemph, out, speaker, in]');
-+    expect(content).toContain('[rx, out, spectrum, in]');
++    expect(content).toMatch(/\["?deemph"?, out, "?speaker"?, in\]/);
++    expect(content).toMatch(/\["?rx"?, out, "?spectrum"?, in\]/);
 +  });
 +});
 diff --git a/src/features/graph-document/model/from-flowgraph-source.test.ts b/src/features/graph-document/model/from-flowgraph-source.test.ts
@@ -728,7 +733,7 @@ index 0000000..fbdf429
 +  } as GraphDocument;
 +}
 diff --git a/src/features/runtime-session/components/global-sessions-drawer.tsx b/src/features/runtime-session/components/global-sessions-drawer.tsx
-index 96c7c2d..91d0ef0 100644
+index 5405c56..3fa0244 100644
 --- a/src/features/runtime-session/components/global-sessions-drawer.tsx
 +++ b/src/features/runtime-session/components/global-sessions-drawer.tsx
 @@ -6,9 +6,11 @@ type GlobalSessionsDrawerProps = {
@@ -742,9 +747,9 @@ index 96c7c2d..91d0ef0 100644
 -export function GlobalSessionsDrawer({ open, onClose, onJumpToTab, activeTabId }: GlobalSessionsDrawerProps) {
 +export function GlobalSessionsDrawer({ open, onClose, onJumpToTab, activeTabId, onImportGraph }: GlobalSessionsDrawerProps) {
    const sessions = useRuntimeSessionStore((state) => state.sessions);
-   const refreshSessionList = useRuntimeSessionStore((state) => state.refreshSessionList);
-   const startSessionById = useRuntimeSessionStore((state) => state.startSessionById);
-@@ -124,6 +126,16 @@ export function GlobalSessionsDrawer({ open, onClose, onJumpToTab, activeTabId }
+   const replacementCleanup = useRuntimeSessionStore((state) => state.replacementCleanup);
+   const sessionActionError = useRuntimeSessionStore((state) => state.sessionActionError);
+@@ -133,6 +135,16 @@ export function GlobalSessionsDrawer({ open, onClose, onJumpToTab, activeTabId }
                            ? 'Move To Active Tab'
                            : 'Link To Active Tab'}
                      </button>

@@ -1,0 +1,14 @@
+config BR2_PACKAGE_CPP_HTTPLIB_CMAKE
+	bool "cpp-httplib-cmake"
+	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_CPP_HTTPLIB
+	select BR2_PACKAGE_OPENSSL
+	select BR2_PACKAGE_ZLIB
+	select BR2_PACKAGE_BROTLI
+	help
+	  A CMake package (httplibConfig.cmake, target httplib::httplib)
+	  for Buildroot's cpp-httplib, which is built with meson and
+	  installs only a pkg-config file. The GNU Radio 4 control plane
+	  and Studio blocks find cpp-httplib through CMake alone.
+
+	  Staging only; nothing lands on the target.

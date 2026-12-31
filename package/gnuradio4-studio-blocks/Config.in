@@ -5,7 +5,7 @@ config BR2_PACKAGE_GNURADIO4_STUDIO_BLOCKS
 	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_14
 	depends on !BR2_STATIC_LIBS # gnuradio4-blocks -> soapy-sdr
 	select BR2_PACKAGE_GNURADIO4_BLOCKS
-	select BR2_PACKAGE_CPP_HTTPLIB
+	select BR2_PACKAGE_CPP_HTTPLIB_CMAKE
 	select BR2_PACKAGE_OPENSSL
 	help
 	  GNU Radio 4 Studio sink blocks: the gr::studio::* visualisation

@@ -1,31 +1,94 @@
-# GR4 local patches awaiting upstream (2026-11-23)
+# GR4 local patches awaiting upstream (updated 2026-12-31)
 
-Four Buildroot patches carry GNU Radio 4 changes that are **not** in the
-pinned upstream tarballs. They exist because the FISHBall 7020 board was
-running them before they had any home in this tree: the control-plane fix was
-built through `GNURADIO4_CONTROL_PLANE_OVERRIDE_SRCDIR` in
-`output/<board>/local.mk`, and the Studio bundle through an override that was
-later removed. `output/` is build output and untracked, so a clean
-`./build.sh fishball7020` produced firmware missing both. These patches close
-that gap until the changes land upstream and the pins move.
+The GNU Radio 4 packages follow GR4 **main**, not the 4.0.0-RC3 release they
+started from. RC3 (2026-09-22) is still the latest release, but main has moved
+past it by hundreds of commits per component and the superbuild's own
+manifest on main no longer pins anything (`REF main` everywhere).
 
-Both source trees happened to sit exactly on their pinned commits when the
-patches were cut, so each applies to the pristine tarball with no rebase.
+## The pins: one tested set
+
+The components are not pinned at four unrelated HEADs. They are the commits
+the gnuradio4 superbuild's integration CI built and passed together: run
+52675294932 on superbuild `0b625e2`, started 2026-12-30 04:00 UTC, jobs
+"Ubuntu 24.04 | GCC 14 | complete stack" on x86_64 and aarch64 both green
+(the run is marked failed only because "Publish Studio web image" failed).
+That run checks out `REF main` of each repository, so its set is the last
+commit of each main before it started:
+
+| Package | Repository | Commit |
+|---------|------------|--------|
+| `gnuradio4-core` | `gnuradio/gnuradio4-core` | `e36cabd` |
+| `gnuradio4-blocks` | `gnuradio/gnuradio4-blocks` | `0dce490` |
+| `gnuradio4-control-plane` | `gnuradio/gnuradio4-control-plane` | `2434635` |
+| `gnuradio4-studio-blocks`, `gnuradio4-studio-web` | `gnuradio/gnuradio4-studio` | `58d52bd` |
+
+That CI covers neither armv7 nor Buildroot, so the armv7 fix below is ours.
+To move the pins, repeat the exercise on a newer green run rather than taking
+the HEADs.
+
+## What changed with the move to main
+
+- `gnuradio4-library` is archived upstream and merged into
+  `gnuradio4-blocks` (its `library/` directory, which still installs the
+  `gnuradio4Library` CMake package). The package is gone.
+- Every dependency is now a CMake package found with
+  `find_package(... CONFIG)`, as `gnuradio4/gnuradio4-deps` installs them:
+  - `magic-enum` (v0.9.3, the commit gnuradio4-deps builds) is new;
+  - `vir-simd` is a cmake-package, so its own install writes
+    `vir-simd-config.cmake`; it carries upstream's `<bit>` include fix, the
+    one non-MSVC patch of gnuradio4-deps' vir-simd series;
+  - `cpp-httplib-cmake` writes an `httplibConfig.cmake` for Buildroot's
+    meson-built cpp-httplib, which installs only a `.pc` file;
+  - `boost-ext-ut` is gone: Boost.UT is needed only for tests and examples.
+- Upstream fixes that replace our own workarounds:
+  - `GR_CACHE_LINE_SIZE` is a compile definition on core's `gnuradio-meta`
+    interface and in `gnuradio4.pc`, so it is set on core only, no longer
+    repeated in every package's `CMAKE_CXX_FLAGS`;
+  - `_GLIBCXX_USE_TBB_PAR_BACKEND=0` is defined by core's `gnuradio-options`
+    whenever TBB is off, so studio-blocks no longer passes it;
+  - Studio's plugin installs itself into `lib/gnuradio-4/plugins`, so the
+    relocation hook in `gnuradio4-studio-blocks.mk` is gone;
+  - the per-request thread-stack leak (our control-plane 0003) is fixed
+    upstream by `ccdae7d` ("join each connection thread when its connection
+    ends") and `4714e53` ("handle concurrent proxy bursts and cover worker
+    reclamation"); 0003 is dropped.
+- Behaviour to know about on the board:
+  - a setting takes a value only when its type holds it exactly (core
+    `SettingValue.hpp`, `exactCast`). An untagged `0.5093` reads as a double
+    that no float equals, so `examples/fm-radio.yaml` now tags the float
+    gains with `!!float32`, as upstream's own example graphs tag every value;
+  - since control-plane `b569d01` settings take lists, which is what
+    `fm-tune.sh` works around for SoapySource's `vector<double>` frequency.
+    The script still works; a live retune through the API would replace it.
+  - `gr4cp_server` listens on 127.0.0.1 unless `GR4CP_HOST` says otherwise
+    (`9c2302b`). nginx proxies to 127.0.0.1, so nothing changes.
 
 ## The patches
 
 | Patch | Upstream repo | Base commit |
 |-------|---------------|-------------|
-| `package/gnuradio4-control-plane/0001-api-expose-a-session-s-source-graph-over-HTTP.patch` | `gnuradio/gnuradio4-control-plane` | `4cee265` |
-| `package/gnuradio4-control-plane/0002-api-return-the-stream-plan-from-start-and-restart.patch` | `gnuradio/gnuradio4-control-plane` | `4cee265` |
-| `package/gnuradio4-control-plane/0003-api-stop-leaking-a-thread-stack-per-served-request.patch` | `gnuradio/gnuradio4-control-plane` | `4cee265` + 0001 + 0002 |
-| `package/gnuradio4-studio-web/0001-studio-import-a-running-session-s-graph.patch` | `gnuradio/gnuradio4-studio` | `006923a` |
+| `package/gnuradio4-core/0001-thread_affinity-fix-std-min-type-mismatch-on-32-bit.patch` | `gnuradio/gnuradio4-core` | `e36cabd` |
+| `package/gnuradio4-control-plane/0001-api-expose-a-session-s-source-graph-over-HTTP.patch` | `gnuradio/gnuradio4-control-plane` | `2434635` |
+| `package/gnuradio4-control-plane/0002-api-return-the-stream-plan-from-start-and-restart.patch` | `gnuradio/gnuradio4-control-plane` | `2434635` |
+| `package/gnuradio4-studio-web/0001-studio-import-a-running-session-s-graph.patch` | `gnuradio/gnuradio4-studio` | `58d52bd` |
+| `package/vir-simd/0001-Include-bit-for-bit_cast.patch` | `mattkretz/vir-simd` | `v0.4.4` (upstream's own fix) |
+
+None of the four GR4 changes has an equivalent on main: `std::min(15LU, ...)`
+is still in `thread_affinity.hpp`, no route returns a session's graph, start
+and restart still answer without `streams` while Studio still stores that
+answer, and Studio has no import of a session's graph nor a message for a
+cancelled save before Run.
 
 `gnuradio4-studio-web` and `gnuradio4-studio-blocks` share one tarball but get
 separate build directories, so the Studio patch sits only in the web package
 dir. The blocks package builds C++ sinks and does not want the TypeScript.
 
-### 0001 - `GET /sessions/<id>/graph`
+### core 0001 - `std::min` type mismatch on 32-bit
+
+`setProcessName()` calls `std::min(15LU, processName.size())`; on armv7
+`size_type` is `unsigned int`, so deduction fails and core does not compile.
+
+### control-plane 0001 - `GET /sessions/<id>/graph`
 
 Sessions already stored their source flowgraph in `grc_content`; nothing
 served it, so the field was write-only. A client that did not author the
@@ -35,7 +98,7 @@ through `gr4cp-cli`. This is what lets Studio import a running session.
 
 Independent of 0002. No test accompanies it.
 
-### 0002 - start and restart return the stream plan
+### control-plane 0002 - start and restart return the stream plan
 
 `POST /sessions/<id>/start` and `.../restart` answered with a session record
 that omitted `streams`, while `GET /sessions` and `GET /sessions/<id>`
@@ -46,49 +109,11 @@ serves, and retried that dead address forever without self-healing.
 
 On the board this was an FM receiver with a live spectrum and permanent
 silence after any stop/start. Linking a tab to a session worked only because
-that record came from the list endpoint.
+that record came from the list endpoint. Main's `GET /sessions/<id>` already
+went through `active_stream_plan`; start and restart still do not.
 
-This is the one that was deployed to the board — see "Deployed state" below.
-
-### 0003 - stop leaking a thread stack per served request
-
-**The crash.** `gr4cp_server` died outright twice, most legibly at 13:28 on
-2026-11-23 with
-
-```
-gr4cp_server: fatal unhandled exception: Resource temporarily unavailable
-```
-
-**The cause.** The Beast front end starts one `std::jthread` per accepted
-connection and pushed it into `connection_threads_`, which was emptied only by
-`join_connection_threads()` at shutdown. A `jthread` whose function has
-returned is still joinable, and glibc keeps its 8 MB stack mapped until it is
-joined, so every served request permanently cost one stack of address space.
-This front end serves every route, not just websocket upgrades, so an idle
-browser tab's API polling alone walked the process into the 3 GB user
-address-space ceiling in about fifteen minutes. `pthread_create` then returned
-EAGAIN and the `jthread` constructor threw from inside the accept loop, where
-nothing caught it — the existing per-connection `try/catch` sits inside the
-lambda and only runs once the thread exists.
-
-**Measured, before the fix:**
-
-| | per request | over 200 requests |
-|---|---|---|
-| armv7 board | 8.6 MB | n/a (dies first) |
-| x86_64 host | 10.2 MB | +1984 MB, linear |
-
-**The fix.** `reap_finished_connections()` erases completed workers before each
-spawn — joining an already-finished thread returns its stack — so the vector is
-bounded by live connections. The spawn is also wrapped, so a thread that
-genuinely cannot be created costs one connection instead of the process. Each
-worker carries its own completion flag declared *before* the thread, so member
-destruction order joins the thread while the flag it writes is still alive.
-
-**Measured, after:** on the board, VmSize identical at 337004 kB across 150
-requests and two 20 s websocket streams. On the host, one 384 MB step as
-glibc's stack cache and malloc arenas are established, then byte-identical
-across 250 further requests.
+Rebased onto `2434635`: the source hunk applied as is, the test was re-placed
+after `CompatibilityStudioSinkHttpRouteReachesRealRuntimeStream`, as before.
 
 ### Studio 0001 - import a running session's graph
 
@@ -105,60 +130,68 @@ both of which fail silently when they drift:
 - Running an untitled imported tab opens the Save As picker, so a dismissed
   picker silently aborted the run. The run path now reports a cancelled save.
 
-## Verification status
+Rebased onto `58d52bd` by hand (the imports and the drawer moved). Two
+assertions of `from-flowgraph-source.submission.test.ts` now accept a quoted
+instance name: main's serializer writes `name: "rx"` and `["rx", out, ...]`.
 
-Honest accounting, because two of these are stronger than the third.
+## Verification status (2026-12-31)
 
 | Claim | Evidence |
 |-------|----------|
-| All three apply to pristine upstream | `patch -g0 -p1 -E --no-backup-if-mismatch` (Buildroot's own flags) against `git archive` of the exact pinned commits; no offset or fuzz |
-| Patched result equals the authored source | `http_server.cpp`, `http_api_test.cpp` and all 9 Studio files byte-identical to the working trees |
-| 0002 works on real hardware | `autostart.log` on the board captures the `POST /start` body, which now carries both `speaker` and `spectrum` on the session route; audio measured at 1001 packets / 20.02 s in 20.0 s wall (100% real time) |
-| 0002 has a regression test | **Written but never run.** `test/http_api_test.cpp` gains `StartAndRestartResponsesCarryTheStreamPlan`. `find_package(GTest)` (control-plane `CMakeLists.txt:363`) fails on the dev host — GTest is not installed. Install `libgtest-dev` and build with `-DENABLE_TESTING=ON` before claiming it passes |
-| Studio change is tested | Unit tests ship with it (`run-save-feedback.test.ts`, `from-flowgraph-source*.test.ts`, `session-graph.test.ts`). The vitest suite and `tsc -b` were clean when written; re-run before opening the PR |
-| 0003 removes the leak | A/B on the host with the identical harness: old library 10.2 MB/request linear, new one flat after a one-time step. On the board 0 kB growth over 150 requests, where the pre-swap process stood at 2390100 kB and was minutes from dying |
-| 0003 has a regression test | **No.** A leak is not a unit test, and GTest is absent anyway. It is verified by measurement only |
-| 0003 holds up under real traffic | 12-minute soak, same pid throughout, VmSize 370808 -> 381548 kB net (+10.7 MB, no trend, including two stop/start cycles). Before the fix the same idle traffic cost 94 MB/min |
-| Full Buildroot build from the pinned tarball | **Not done.** Requires removing the override line from `output/<board>/local.mk`, otherwise the build bypasses the patches entirely and proves nothing |
+| Each patch applies to its pinned tarball | Buildroot applied all five in a full build from the tarballs (log: `Applying ...` for each) |
+| The whole chain builds for armv7 | Fresh output directory, `fishball_maiasdr_7020_defconfig`, `make gnuradio4-control-plane gnuradio4-studio-web`: exit 0, no `error:` in the log. A fresh directory on purpose: an old staging still holds RC3 headers, `gnuradio4LibraryConfig.cmake` and RC3 plugins, which a main build could configure against and still go green |
+| The SD tree loads | `readelf -d` on both binaries, every library and every plugin: each `NEEDED` is in `gr4/lib` or in the rootfs |
+| The patched code is in the outputs | `libgr4cp_core.so` carries the `/sessions/.../graph` route; the bundle carries the import button and the cancelled-run message; `index.html` carries the `fm-player` link |
+| Studio change is tested | On `58d52bd` + the patch: `tsc -b` clean, the whole vitest suite 809/809 |
+| control-plane 0002 has a regression test | Written, never run: GTest is not installed on the dev host |
+| It runs on the board | **Not done.** Nothing of main has run on hardware yet |
+
+`gr4/` is 131 MB where the RC3 build was 75 MB: every plugin is 1.5 to 2
+times larger and two families are new (Measurement, OFDM). Some of it may be
+the defconfig's `BR2_TARGET_OPTIMIZATION="-ftree-vectorize
+-funsafe-math-optimizations"` and `FORTIFY_SOURCE_2`, which the RC3 build
+predates; that was not separated out. It lands on the FAT partition, not in
+RAM, but the catalogue build loads every plugin.
 
 ## Opening the upstream PRs
 
 The changes live on local branches in the gnuradio4 superbuild working copy
-(`src/` is gitignored; each entry is its own repo):
+(`src/` is gitignored; each entry is its own repo), still on their RC3 base:
 
 - `src/gnuradio4-control-plane` branch `feat/session-graph-endpoint`
 - `src/gnuradio4-studio` branch `feat/import-session-graph`
 
-Checklist:
+The patch files here are the up-to-date version; rebase those branches onto
+main from them before opening a PR.
 
 1. Commit with `git commit -s` — the gnuradio4 repos check every commit for
    `Signed-off-by:` in CI. The patch files carry a `Signed-off-by: tezuka_fw`
    line in the Buildroot style, which is not a DCO sign-off for upstream.
-2. Keep 0001, 0002 and 0003 as separate commits. They are independent: only
-   0002 fixes the silence bug and only 0003 fixes the crash.
-3. **Submit 0003 first and on its own if upstream wants one PR at a time.**
-   It is the only one that stops the process dying, it is the smallest, and it
-   is independent of the `/graph` work.
-4. Add a test for the `/graph` endpoint; it currently has none.
-5. Build and run the control-plane test tree before submitting.
-6. Open the control-plane PR first and link it from the Studio PR — the
+2. Keep control-plane 0001 and 0002 as separate commits.
+3. Add a test for the `/graph` endpoint; it currently has none.
+4. Build and run the control-plane test tree before submitting.
+5. Open the control-plane PR first and link it from the Studio PR — the
    Studio feature depends on the `/graph` endpoint.
-7. Changes touching control-plane or Studio should be verified with the
-   superbuild's `full` preset, not `dev`.
+6. The core fix is independent and the smallest: it can go first.
 
 ## Retiring these patches
 
-Once merged upstream:
+Once merged upstream, move the pins to a newer tested set (see above), then
+delete the patch files the new commits make redundant.
 
-1. Bump `GNURADIO4_CONTROL_PLANE_VERSION` in
-   `package/gnuradio4-control-plane/gnuradio4-control-plane.mk` and both
-   `GNURADIO4_STUDIO_WEB_VERSION` / `GNURADIO4_STUDIO_BLOCKS_VERSION`.
-2. Refresh the hashes if the packages gain any.
-3. Delete the four patch files.
-4. Bump the matching component pins on the superbuild's `maint-4.0` branch.
-5. Remove the override line from `output/<board>/local.mk`.
+`output/<board>/local.mk` may still set
+`GNURADIO4_CONTROL_PLANE_OVERRIDE_SRCDIR` to the RC3-based local checkout.
+Remove it: against core main that tree fails the plugin ABI check
+(`GR_PLUGIN_API_VERSION >= 20`) or mixes ABIs, and an override skips the
+patches entirely.
 
-## Deployed state on the board (10.0.0.56)
+## Record of the RC3 period (2026-11)
+
+Everything below is the record of the RC3 period (2026-11), kept for its
+measurements. Patch 0003 mentioned there is the leak fix now dropped in favour
+of upstream's.
+
+### Deployed state on the board (10.0.0.56)
 
 Only `libgr4cp_core.so` was replaced, by hand, on the FAT partition:
 
@@ -180,7 +213,7 @@ The swap survives reboot — it is on `/boot`. The persistent-logging version of
 `/etc/init.d/S67gr4studio` does **not**: `/` is a cpio.xz ramdisk, so it
 reverts until `package/gnuradio4-studio-web/S67gr4studio` ships in an image.
 
-## Not fixed by any of this
+### Not fixed by any of this
 
 **The crash is fixed; the stop/start complaint is not.** Two deaths were
 outright EAGAIN exits and 0003 explains those: the signature is in the log and
@@ -188,7 +221,7 @@ the leak is measured. A third, earlier death left the process alive but with
 its API refusing connections; that is *consistent* with address-space
 exhaustion but was never measured at the time, so do not record it as proven.
 
-### Stop/start: measured 2026-11-23, after 0003
+#### Stop/start: measured 2026-11-23, after 0003
 
 A session stop/start **does work** — it is just silent for about 35 seconds,
 and the API claims otherwise the whole time.
@@ -225,7 +258,7 @@ in dmesg appears exactly once per boot, not once per start.
 Not diagnosed: what the ~35 s actually is. `connwindow.py` in the scratch FM
 directory is the probe that measures it.
 
-### Older notes
+#### Older notes
 
 What else is known about the stop/start path:
 
@@ -246,7 +279,7 @@ A controlled test (one stop then recreate in the same process, judged over
 `/ws` for 90 s or more) is the next step; it takes the radio down for about
 two minutes.
 
-## Why Studio cannot Run a second SDR graph
+### Why Studio cannot Run a second SDR graph
 
 Measured 2026-11-23 on the FISHBall 7020, with the FM autostart session as the
 first graph. The complaint — "in Studio I press Run and get neither noise nor
@@ -254,7 +287,7 @@ audio" — turned out to be **two independent faults**. The one the user actuall
 hit is Fault 2 (CMA); freeing CMA alone is enough for them. Fault 1 is a
 separate bug on the *import* path, which is how this investigation hit it.
 
-### Fault 1 (front end): Run aborts silently on an unsaved document
+#### Fault 1 (front end): Run aborts silently on an unsaved document
 
 **Not what the user hit.** Their Runs did reach the back end: sessions
 `sess_6f5bdf35…` (created 16:54:25Z) and `sess_37c3b393…` (17:21:33Z) exist,
@@ -295,7 +328,7 @@ the unfixed Studio.
 Workaround today: **Save As the imported graph to a real file first**, then
 press Run.
 
-### Fault 2 (back end): one SDR graph exhausts the CMA pool
+#### Fault 2 (back end): one SDR graph exhausts the CMA pool
 
 Even past the Run button, a second graph cannot start while the first one
 holds the radio. The failure is CMA (contiguous DMA) exhaustion, not an
@@ -321,7 +354,7 @@ Measured `CmaFree` (of `CmaTotal: 65536 kB`):
 One FM graph takes roughly **15 MB of the ~19 MB that is actually free**, so
 there is never room for a second. Nothing in the API reports this.
 
-### Fault 2b: the failed session is unkillable, and leaks its CMA
+#### Fault 2b: the failed session is unkillable, and leaks its CMA
 
 The `setupStream` throw is swallowed by the scheduler as a *throwing ignored
 exception*, and the watchdog logs past its own limit without acting:
@@ -345,7 +378,7 @@ order as the whole zombie share. So there is no evidence here that repeated
 Runs make the pool progressively worse; the *first* Run already fails while
 autostart holds its ~15 MB.
 
-### What was proven to work
+#### What was proven to work
 
 With the autostart session stopped, the byte-identical graph Studio had
 imported (fetched through patch 0001's `GET /sessions/<id>/graph`) was
@@ -360,7 +393,7 @@ submitted over the API:
 
 So the graph itself, the import, and the control plane are all fine.
 
-### Studio's own audio path: verified working
+#### Studio's own audio path: verified working
 
 Measured in Chrome against the deployed build, with the Python listener off
 (managed streams are single-subscriber).
@@ -396,7 +429,7 @@ crest 2.74 — program audio**.
 Conclusion: nothing is wrong with Studio's playback. Fault 2 (CMA) is what
 stops the user, and Fault 1 is what makes Run look dead on an imported tab.
 
-### Fixes worth making upstream
+#### Fixes worth making upstream
 
 1. **Studio**: land `run-save-feedback.ts` (already written) *and* rebuild and
    deploy the web bundle. Better still, do not force Save As before Run at
