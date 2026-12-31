@@ -162,7 +162,11 @@ jobs:
     env:
       BR2_EXTERNAL: ${{ github.workspace }}
       BR2_DL_DIR: /home/runner/br-dl
-      OUTPUT_DIR: ${{ github.workspace }}/output/${{ matrix.board }}
+      # Same path for every board (each job has its own runner): many
+      # packages leak absolute paths (pkg-config, libtool, -g) that
+      # ccache's base_dir can't rewrite, so a per-board path made the
+      # shared ccache hit only for the board that saved it.
+      OUTPUT_DIR: ${{ github.workspace }}/output/build
       # CMake 4.x (Buildroot's own host-cmake, bumped as part of the
       # Buildroot 2026.05.2 update) hard-errors on any CMakeLists.txt with
       # an old cmake_minimum_required() floor instead of just warning (see
@@ -238,9 +242,8 @@ jobs:
           key: br-dl-${{ hashFiles('package/**/*.mk', 'package/**/*.hash', 'buildroot.version') }}
           restore-keys: br-dl-
 
-      # One ccache for every board: BR2_CCACHE_USE_BASEDIR (set in
-      # Configure below) makes hits portable across per-board OUTPUT_DIR
-      # paths. The run id in the key gives each save a new entry (a cache
+      # One ccache for every board, all built in the same OUTPUT_DIR,
+      # plus BR2_CCACHE_USE_BASEDIR (set in Configure below). The run id in the key gives each save a new entry (a cache
       # entry can't be overwritten), and restore-keys picks the newest.
       - name: Restore ccache
         id: ccache-cache
@@ -291,8 +294,8 @@ jobs:
         run: |
           make -C buildroot O="${OUTPUT_DIR}" ${{ matrix.defconfig }}
           # Default BR2_CCACHE_DIR=$HOME/.buildroot-ccache matches the
-          # cache restore path; USE_BASEDIR makes hits portable across
-          # boards' OUTPUT_DIRs. Caveat: relative paths leak into
+          # cache restore path; USE_BASEDIR keeps hits path-independent
+          # where it can. Caveat: relative paths leak into
           # object files, debuggers need 'cd $OUTPUT_DIR' first.
           # The max size keeps the saved cache within the 10 GB
           # repository budget.
@@ -351,6 +354,8 @@ jobs:
         run: |
           CCACHE="${OUTPUT_DIR}/host/bin/ccache"
           [ -x "$CCACHE" ] || exit 0
+          # In the log too: gh cannot read the job summary.
+          CCACHE_DIR=/home/runner/.buildroot-ccache "$CCACHE" -s
           {
             echo "### ccache (${{ matrix.board }})"
             echo
