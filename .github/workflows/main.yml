@@ -354,6 +354,8 @@ jobs:
         run: |
           CCACHE="${OUTPUT_DIR}/host/bin/ccache"
           [ -x "$CCACHE" ] || exit 0
+          # In the log too: gh cannot read the job summary.
+          CCACHE_DIR=/home/runner/.buildroot-ccache "$CCACHE" -s
           {
             echo "### ccache (${{ matrix.board }})"
             echo
