@@ -99,8 +99,9 @@ fi
 # packages install to BINARIES_DIR instead of the target and the whole gr4/
 # tree is copied onto the FAT partition here. On the running board it is
 # /boot/gr4; source /boot/gr4/gr4-env.sh to put its bin/ on PATH and point
-# the loader and the block plugin search at it. Only present when
-# BR2_PACKAGE_GNURADIO4_CONTROL_PLANE is enabled for this board.
+# the loader and the block plugin search at it. Only present when the board
+# has gnuradio4-runtime: compiled by gnuradio4-control-plane, or copied
+# prebuilt by gnuradio4-runtime (GNURADIO4_PREBUILT, which the CI uses).
 if [ -d "$BIN_DIR/gr4" ]; then
     rm -rf "$SDIMGDIR/gr4"
     cp -a "$BIN_DIR/gr4" "$SDIMGDIR/gr4"

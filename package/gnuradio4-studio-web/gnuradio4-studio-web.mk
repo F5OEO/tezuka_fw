@@ -12,10 +12,8 @@ GNURADIO4_STUDIO_WEB_LICENSE = MIT
 GNURADIO4_STUDIO_WEB_LICENSE_FILES = LICENSE
 
 # host-nodejs is virtual here and resolves to host-nodejs-bin, a prebuilt
-# download, so this costs no V8 compile. nginx is a build-order dependency,
-# not a link one: it makes this package's target install run after nginx's,
-# so the nginx.conf below replaces the one nginx ships.
-GNURADIO4_STUDIO_WEB_DEPENDENCIES = host-nodejs nginx
+# download, so this costs no V8 compile.
+GNURADIO4_STUDIO_WEB_DEPENDENCIES = host-nodejs
 
 # The bundle is plain HTML/JS/CSS - there is no native code in it and nothing
 # architecture specific, so it is built with the host toolchain and simply
@@ -62,16 +60,9 @@ text-decoration:none">Spectrum + audio monitor</a>|' \
 		$(BINARIES_DIR)/gr4-web/index.html
 endef
 
-# Only the config and the init script are small enough for the ramdisk.
-define GNURADIO4_STUDIO_WEB_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0644 $(GNURADIO4_STUDIO_WEB_PKGDIR)/nginx.conf \
-		$(TARGET_DIR)/etc/nginx/nginx.conf
-	$(INSTALL) -D -m 0644 $(GNURADIO4_STUDIO_WEB_PKGDIR)/studio-locations.conf \
-		$(TARGET_DIR)/etc/nginx/gr4-studio-locations.conf
-	$(INSTALL) -D -m 0644 $(GNURADIO4_STUDIO_WEB_PKGDIR)/studio-tls.conf \
-		$(TARGET_DIR)/etc/nginx/gr4-studio-tls.conf
-	$(INSTALL) -D -m 0755 $(GNURADIO4_STUDIO_WEB_PKGDIR)/S67gr4studio \
-		$(TARGET_DIR)/etc/init.d/S67gr4studio
-endef
+# Nothing goes into the rootfs: nginx, its configuration and S67gr4studio
+# are gnuradio4-runtime's, so that a build taking gr4-web/ prebuilt gets
+# them too.
+GNURADIO4_STUDIO_WEB_INSTALL_TARGET = NO
 
 $(eval $(generic-package))

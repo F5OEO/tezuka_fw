@@ -41,4 +41,4 @@ source "$BR2_EXTERNAL_PLUTOSDR_PATH/package/gnuradio4-blocks/Config.in"
 source "$BR2_EXTERNAL_PLUTOSDR_PATH/package/gnuradio4-control-plane/Config.in"
 source "$BR2_EXTERNAL_PLUTOSDR_PATH/package/gnuradio4-studio-blocks/Config.in"
 source "$BR2_EXTERNAL_PLUTOSDR_PATH/package/gnuradio4-studio-web/Config.in"
->>>>>>> a4f3b1e (package: add GNU Radio 4, control plane and the Studio web front end)
+source "$BR2_EXTERNAL_PLUTOSDR_PATH/package/gnuradio4-runtime/Config.in"

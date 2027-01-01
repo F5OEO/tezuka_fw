@@ -37,6 +37,10 @@ on:
 # pciesdr7010, signalsdrpro, plutoskyr2), the largest such group.
 env:
   CCACHE_SAVE_BOARD: e310
+  # The defconfig the gr4 job compiles GNU Radio 4 with, once for every SD
+  # board. Any SD defconfig would do: gr4-fingerprint.sh checks on each
+  # board that the options gr4/ depends on are the same.
+  GR4_DEFCONFIG: e310_maiasdr_defconfig
 
 # Cancel in-progress dispatch runs on new dispatch of the same ref, but
 # never cancel a tag-push release build (a half-published release is worse
@@ -66,6 +70,9 @@ jobs:
       # 'true' iff exactly one board in the matrix. Used by tezuka
       # job to gate the output/<board> cache.
       single_board: ${{ steps.set-matrix.outputs.single_board }}
+      # 'true' iff a board in the matrix has the SD distribution
+      # (maiasdr-fw, which selects the tezuka tools and GR4 with them).
+      gr4: ${{ steps.set-matrix.outputs.gr4 }}
     steps:
       - uses: actions/checkout@v6
 
@@ -98,6 +105,11 @@ jobs:
             ' boards.json)
           fi
           COUNT=$(jq 'length' <<<"$INCLUDE")
+          GR4=false
+          for d in $(jq -r '.[].defconfig' <<<"$INCLUDE"); do
+            grep -q '^BR2_PACKAGE_MAIASDR_FW=y' "configs/$d" && GR4=true
+          done
+          echo "gr4=${GR4}" >> "$GITHUB_OUTPUT"
           echo "matrix={\"include\":${INCLUDE}}" >> "$GITHUB_OUTPUT"
           # 'true' iff dispatched with a single board; gates the
           # per-board output/ cache (3 GB) which doesn't fit budget
@@ -146,8 +158,134 @@ jobs:
           path: pr-number.txt
           if-no-files-found: warn
 
-  tezuka:
+  # GNU Radio 4 for every SD board, compiled once. gr4/ and gr4-web/ go on
+  # the SD card's FAT partition, not into the rootfs, and depend only on the
+  # toolchain, the target flags and the few libraries they load, which are
+  # the same on all these boards. Compiling them takes over an hour, so each
+  # board taking them from here instead saves that much per board.
+  #
+  # The result is cached on the GR4 package files, the Buildroot version and
+  # patches, and the fingerprint of the options it depends on; a hit skips
+  # the whole build. Saved from any ref: a cache saved on a branch is read by
+  # that branch, one saved on main (the warm-up runs this job too) by all.
+  gr4:
     needs: matrix
+    if: needs.matrix.outputs.gr4 == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      BR2_EXTERNAL: ${{ github.workspace }}
+      BR2_DL_DIR: /home/runner/br-dl
+      # Same path as the board jobs, so the shared ccache hits.
+      OUTPUT_DIR: ${{ github.workspace }}/output/build
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+      PREBUILT: ${{ github.workspace }}/gr4-prebuilt
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Restore Buildroot tree
+        id: br-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: buildroot
+          key: buildroot-${{ hashFiles('buildroot.version', 'patches/buildroot/**') }}
+
+      - name: Populate Buildroot tree
+        if: steps.br-cache.outputs.cache-hit != 'true'
+        run: ./getbuildroot.sh
+
+      - name: Configure ${{ env.GR4_DEFCONFIG }}
+        id: config
+        run: |
+          make -C buildroot O="${OUTPUT_DIR}" "${GR4_DEFCONFIG}"
+          mkdir -p "${PREBUILT}"
+          board/tezuka/common/gr4-fingerprint.sh "${OUTPUT_DIR}/.config" > "${PREBUILT}/fingerprint.txt"
+          echo "fingerprint=$(sha256sum < "${PREBUILT}/fingerprint.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore prebuilt GR4
+        id: gr4-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.PREBUILT }}
+          key: gr4-prebuilt-${{ hashFiles('package/gnuradio4-*/**', '!package/gnuradio4-runtime/**', 'package/vir-simd/**', 'package/magic-enum/**', 'package/cpp-httplib-cmake/**', 'buildroot.version', 'patches/buildroot/**', 'board/tezuka/common/gr4-fingerprint.sh') }}-${{ steps.config.outputs.fingerprint }}
+
+      - name: Install build dependencies
+        if: steps.gr4-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q -y
+          sudo apt-get install -y make gcc g++ \
+            zip unzip fakeroot bison flex libncurses-dev libssl-dev bc cpio rsync \
+            cmake xz-utils libgmp-dev libmpc-dev curl
+
+      # See the board job.
+      - name: Install CMake 4.3
+        if: steps.gr4-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cmake-venv"
+          "$RUNNER_TEMP/cmake-venv/bin/pip" install -q "cmake==4.3.*"
+          mkdir -p "$RUNNER_TEMP/cmake-bin"
+          for t in cmake ctest cpack; do
+            ln -s "$RUNNER_TEMP/cmake-venv/bin/$t" "$RUNNER_TEMP/cmake-bin/$t"
+          done
+          echo "$RUNNER_TEMP/cmake-bin" >> "$GITHUB_PATH"
+
+      - name: Restore Buildroot downloads
+        if: steps.gr4-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: /home/runner/br-dl
+          key: br-dl-${{ hashFiles('package/**/*.mk', 'package/**/*.hash', 'buildroot.version') }}
+          restore-keys: br-dl-
+
+      # Read only: the board jobs' ccache is saved by CCACHE_SAVE_BOARD.
+      - name: Restore ccache
+        if: steps.gr4-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: /home/runner/.buildroot-ccache
+          key: ccache-v4-${{ hashFiles('buildroot.version') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-v4-${{ hashFiles('buildroot.version') }}-
+            ccache-v4-
+
+      - name: Build GNU Radio 4
+        if: steps.gr4-cache.outputs.cache-hit != 'true'
+        run: |
+          {
+            echo 'BR2_CCACHE=y'
+            echo 'BR2_CCACHE_USE_BASEDIR=y'
+            echo 'BR2_CCACHE_INITIAL_SETUP="--max-size=3G"'
+          } >> "${OUTPUT_DIR}/.config"
+          make -C buildroot O="${OUTPUT_DIR}" olddefconfig
+          make -C buildroot O="${OUTPUT_DIR}" gnuradio4-control-plane gnuradio4-studio-web
+          cp -a "${OUTPUT_DIR}/images/gr4" "${OUTPUT_DIR}/images/gr4-web" "${PREBUILT}/"
+          du -sh "${PREBUILT}"/*
+
+      - name: Save prebuilt GR4
+        if: steps.gr4-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.PREBUILT }}
+          key: ${{ steps.gr4-cache.outputs.cache-primary-key }}
+
+      # A tar, because an artifact keeps no file modes.
+      - name: Pack prebuilt GR4
+        run: tar -C "${PREBUILT}" -cf gr4-prebuilt.tar fingerprint.txt gr4 gr4-web
+
+      - name: Upload prebuilt GR4
+        uses: actions/upload-artifact@v7
+        with:
+          name: gr4-prebuilt
+          path: gr4-prebuilt.tar
+          retention-days: 1
+
+  tezuka:
+    needs: [matrix, gr4]
+    # Also when gr4 was skipped (no SD board in the matrix): a skipped need
+    # would otherwise skip this job too.
+    if: ${{ !cancelled() && needs.matrix.result == 'success' && (needs.gr4.result == 'success' || needs.gr4.result == 'skipped') }}
     runs-on: ubuntu-24.04
     name: ${{ matrix.defconfig }}
     permissions:
@@ -290,9 +428,34 @@ jobs:
             printf 'CONFIG_DEFAULT_ENV_FILE="%s/board/tezuka/common/uboot-env.txt"\n' "$PWD"
           } > board/tezuka/common/uboot-env.config
 
+      - name: Download prebuilt GR4
+        if: needs.gr4.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: gr4-prebuilt
+          path: ${{ runner.temp }}
+
+      - name: Unpack prebuilt GR4
+        if: needs.gr4.result == 'success'
+        run: |
+          mkdir -p "$RUNNER_TEMP/gr4-prebuilt"
+          tar -C "$RUNNER_TEMP/gr4-prebuilt" -xf "$RUNNER_TEMP/gr4-prebuilt.tar"
+
+      # With the prebuilt GR4 there, the board takes it instead of compiling
+      # it. The option goes into a copy of the defconfig, not into the
+      # resolved .config: olddefconfig would keep the GR4 packages that the
+      # tezuka tools already selected there.
       - name: Configure ${{ matrix.board }}
         run: |
-          make -C buildroot O="${OUTPUT_DIR}" ${{ matrix.defconfig }}
+          DEFCONFIG="$RUNNER_TEMP/${{ matrix.defconfig }}"
+          cp configs/${{ matrix.defconfig }} "${DEFCONFIG}"
+          if [ -d "$RUNNER_TEMP/gr4-prebuilt/gr4" ]; then
+            {
+              echo 'BR2_PACKAGE_GNURADIO4_PREBUILT=y'
+              echo "BR2_PACKAGE_GNURADIO4_PREBUILT_DIR=\"$RUNNER_TEMP/gr4-prebuilt\""
+            } >> "${DEFCONFIG}"
+          fi
+          make -C buildroot O="${OUTPUT_DIR}" defconfig BR2_DEFCONFIG="${DEFCONFIG}"
           # Default BR2_CCACHE_DIR=$HOME/.buildroot-ccache matches the
           # cache restore path; USE_BASEDIR keeps hits path-independent
           # where it can. Caveat: relative paths leak into
@@ -305,6 +468,20 @@ jobs:
             echo 'BR2_CCACHE_INITIAL_SETUP="--max-size=3G"'
           } >> "${OUTPUT_DIR}/.config"
           make -C buildroot O="${OUTPUT_DIR}" olddefconfig
+
+      # The prebuilt gr4/ is only valid for a board whose architecture,
+      # toolchain, flags and runtime libraries are those it was built with.
+      - name: Check the prebuilt GR4 fits this board
+        run: |
+          grep -q '^BR2_PACKAGE_GNURADIO4_RUNTIME=y' "${OUTPUT_DIR}/.config" || exit 0
+          if grep -q '^BR2_PACKAGE_GNURADIO4_PREBUILT=y' "${OUTPUT_DIR}/.config"; then
+            board/tezuka/common/gr4-fingerprint.sh "${OUTPUT_DIR}/.config" \
+              | diff -u "$RUNNER_TEMP/gr4-prebuilt/fingerprint.txt" - \
+              || { echo "::error::${{ matrix.board }} differs from ${GR4_DEFCONFIG} in options the prebuilt GR4 depends on (diff above)"; exit 1; }
+            echo "Prebuilt GR4 fits ${{ matrix.board }}"
+          else
+            echo "::warning::${{ matrix.board }} compiles GR4 itself (no prebuilt GR4)"
+          fi
 
       # Zero the restored statistics, so the summary at the end shows
       # this build's own hit rate.

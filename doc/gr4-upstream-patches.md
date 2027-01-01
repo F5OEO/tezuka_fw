@@ -16,6 +16,26 @@ toolchain, GCC 15.1.0, which built the SD tree that runs on the FISHBall 7020.
 This Buildroot (2026.05.2) also offers Bootlin stable (GCC 14) and internal
 GCC 13.4, 14.4 and 15.3; none of these has built GR4 main for armv7 here.
 
+## Built once in CI
+
+Every SD board (those with maiasdr-fw, hence the tezuka common tools) gets
+GR4, but the CI compiles it once: the `gr4` job builds
+`gnuradio4-control-plane` and `gnuradio4-studio-web` with `GR4_DEFCONFIG`
+(e310) and hands `gr4/` and `gr4-web/` to the board jobs, which set
+`BR2_PACKAGE_GNURADIO4_PREBUILT` and get them copied into BINARIES_DIR by
+`gnuradio4-runtime` instead of compiling them. The rootfs part (nginx, its
+configuration, S67gr4studio, brotli, zlib, OpenSSL) is `gnuradio4-runtime`'s
+in both modes, so the rootfs does not change. `./build.sh` still compiles
+GR4: the option is off by default.
+
+This is valid because `gr4/` depends only on what
+`board/tezuka/common/gr4-fingerprint.sh` prints: architecture, toolchain,
+target and hardening flags, and the libraries it loads from the rootfs. On
+2026-12-31 that output was the same for all 14 SD defconfigs; each board job
+compares it with the `gr4` job's and fails on a difference. The `gr4` job's
+result is cached on the GR4 package files, the Buildroot version and patches
+and that fingerprint, so it only recompiles when one of them changes.
+
 ## The pins: one tested set
 
 The components are not pinned at four unrelated HEADs. They are the commits
@@ -224,7 +244,7 @@ work (identical strings, dynamic-section sizes only) and was left alone.
 
 The swap survives reboot — it is on `/boot`. The persistent-logging version of
 `/etc/init.d/S67gr4studio` does **not**: `/` is a cpio.xz ramdisk, so it
-reverts until `package/gnuradio4-studio-web/S67gr4studio` ships in an image.
+reverts until `package/gnuradio4-runtime/S67gr4studio` ships in an image.
 
 ### Not fixed by any of this
 

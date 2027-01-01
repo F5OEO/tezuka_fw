@@ -1,0 +1,55 @@
+config BR2_PACKAGE_GNURADIO4_RUNTIME
+	bool "gnuradio4-runtime"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_14
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_NGINX
+	select BR2_PACKAGE_NGINX_HTTP
+	# The browser gates Web Audio's AudioWorklet -- what the Studio audio
+	# player is built on -- behind a secure context, so the front end has to
+	# be reachable over HTTPS. nginx without this module cannot do TLS at all.
+	select BR2_PACKAGE_NGINX_HTTP_SSL_MODULE
+	# The libraries the gr4/ tree loads from the rootfs. brotli is also
+	# bundled in gr4/lib; it is kept here so the rootfs is the same whether
+	# gr4/ was compiled in this build or taken prebuilt.
+	select BR2_PACKAGE_BROTLI
+	select BR2_PACKAGE_ZLIB
+	select BR2_PACKAGE_OPENSSL
+	help
+	  The part of GNU Radio 4 that goes into the rootfs: nginx, its
+	  configuration for the Studio front end and the S67gr4studio init
+	  script, which starts gr4cp_server from /boot/gr4 and nginx on
+	  :8090 (and :8443 with TLS).
+
+	  GR4 itself (gr4/ and gr4-web/) goes on the SD card's FAT
+	  partition. It is either compiled in this build, by
+	  gnuradio4-control-plane and gnuradio4-studio-web, or taken
+	  prebuilt (below).
+
+# Not under gnuradio4-runtime: the GR4 packages are selected depending on
+# this, and gnuradio4-studio-web selects gnuradio4-runtime, so a dependency
+# on it would be a Kconfig loop. Without gnuradio4-runtime it does nothing.
+config BR2_PACKAGE_GNURADIO4_PREBUILT
+	bool "use a prebuilt gr4/ and gr4-web/"
+	help
+	  Copy gr4/ and gr4-web/ from a directory instead of compiling
+	  GNU Radio 4. The CI builds them once for every SD board: they
+	  depend only on the toolchain, the target flags and the
+	  libraries they load, which are the same on all these boards
+	  (board/tezuka/common/gr4-fingerprint.sh prints the options
+	  that must match).
+
+	  Incompatible with gnuradio4-control-plane and
+	  gnuradio4-studio-web, which would install the same trees.
+
+config BR2_PACKAGE_GNURADIO4_PREBUILT_DIR
+	string "prebuilt directory"
+	depends on BR2_PACKAGE_GNURADIO4_PREBUILT
+	help
+	  Directory holding gr4/ and gr4-web/, as gnuradio4-control-plane
+	  and gnuradio4-studio-web install them into BINARIES_DIR.
+
+comment "gnuradio4-runtime needs a toolchain w/ C++23 support (gcc >= 14), threads, C++, dynamic library"
+	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_HAS_THREADS \
+		|| !BR2_TOOLCHAIN_GCC_AT_LEAST_14 || BR2_STATIC_LIBS

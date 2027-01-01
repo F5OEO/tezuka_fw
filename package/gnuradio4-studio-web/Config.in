@@ -1,12 +1,8 @@
 config BR2_PACKAGE_GNURADIO4_STUDIO_WEB
 	bool "gnuradio4-studio-web"
 	depends on BR2_PACKAGE_GNURADIO4_CONTROL_PLANE
-	select BR2_PACKAGE_NGINX
-	select BR2_PACKAGE_NGINX_HTTP
-	# The browser gates Web Audio's AudioWorklet -- what the Studio audio
-	# player is built on -- behind a secure context, so the front end has to
-	# be reachable over HTTPS. nginx without this module cannot do TLS at all.
-	select BR2_PACKAGE_NGINX_HTTP_SSL_MODULE
+	# nginx, its configuration and the init script that serves this bundle.
+	select BR2_PACKAGE_GNURADIO4_RUNTIME
 	help
 	  Browser accessible GNU Radio 4 Studio: the Vite web bundle plus an
 	  nginx front end that serves it and proxies the same-origin /api
@@ -14,7 +10,8 @@ config BR2_PACKAGE_GNURADIO4_STUDIO_WEB
 
 	  The bundle is architecture independent static files, built with the
 	  host's Node and installed onto the SD card rather than the ramdisk
-	  rootfs. nginx listens on 8090; gr4cp_server runs on 8081.
+	  rootfs. nginx (from gnuradio4-runtime) listens on 8090;
+	  gr4cp_server runs on 8081.
 
 	  Studio's desktop application is Electron based and has no 32-bit ARM
 	  build, which is why only the browser frontend is offered here.
