@@ -88,27 +88,6 @@ echo 0 > out_altvoltage0_RX_LO_fastlock_recall
 
 
 # Mandatory as the HDL make a OR so 0 IS should be set
-GPIO_BASE=906
-cd /sys/class/gpio || exit
-
-if [ $GPIO_BASE -ge 0 ]
-then
-  GPIO_CTRL_IN1=$((GPIO_BASE + 63))
-  GPIO_CTRL_IN2=$((GPIO_BASE + 64))
-  GPIO_CTRL_IN3=$((GPIO_BASE + 65))
-  #Export the CTRL_IN GPIOs
-  echo "$GPIO_CTRL_IN1" > "export" 2> /dev/null
-  echo "$GPIO_CTRL_IN2" > "export" 2> /dev/null
-  echo "$GPIO_CTRL_IN3" > "export" 2> /dev/null
-else
-  echo ERROR: Wrong board?
-  exit
-fi
-
-CTRL_IN1=gpio${GPIO_CTRL_IN1}/direction
-CTRL_IN2=gpio${GPIO_CTRL_IN2}/direction
-CTRL_IN3=gpio${GPIO_CTRL_IN3}/direction
-
-echo low > "$CTRL_IN1"
-echo low > "$CTRL_IN2"
-echo low > "$CTRL_IN3"
+# CTRL_IN1..3 are Zynq PS GPIO lines 63..65 (EMIO) on gpiochip0
+# (formerly sysfs gpio906+63..65; /sys/class/gpio is gone since kernel 6.12)
+gpioset gpiochip0 63=0 64=0 65=0 || echo "ERROR: cannot drive CTRL_IN GPIOs"
