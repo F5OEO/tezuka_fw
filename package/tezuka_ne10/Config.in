@@ -1,5 +1,6 @@
 config BR2_PACKAGE_TEZUKA_NE10
-	bool "ne10"
+        depends on  BR2_ARM_CPU_HAS_NEON
+	bool "tezuka_ne10"
 	help
 	  The Ne10 project has been set up to provide a set of common,
 	  useful functions which have been heavily optimized for the

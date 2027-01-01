@@ -38,8 +38,7 @@ endif
 
 define TEZUKA_NE10_INSTALL_STAGING_CMDS
 	cp -dpf $(@D)/inc/NE10*h $(STAGING_DIR)/usr/include/
-#	cp -dpf $(@D)/modules/libNE10.a $(STAGING_DIR)/usr/lib/
-	$(NE10_INSTALL_STAGING_SHARED_LIB)
+	$(TEZUKA_NE10_INSTALL_STAGING_SHARED_LIB)
 endef
 
 ifeq ($(BR2_STATIC_LIBS),)
