@@ -5,19 +5,10 @@ config BR2_PACKAGE_PLUTO_STREAM
 	select BR2_PACKAGE_LIBIIO
 	select BR2_PACKAGE_MOSQUITTO
 	select BR2_PACKAGE_JQ
-<<<<<<< HEAD
 	select BR2_PACKAGE_NE10
 	select BR2_PACKAGE_CIVETWEBWS
 	select BR2_PACKAGE_CIVETWEBWS_LIB
 
-=======
-<<<<<<< HEAD
-	select BR2_PACKAGE_CIVETWEBWS
-	select BR2_PACKAGE_CIVETWEBWS_LIB
-=======
-	select BR2_PACKAGE_TEZUKA_NE10
->>>>>>> 365206c (Add package tezuka_ne10)
->>>>>>> d79c363 (Add package tezuka_ne10)
 	help
 	  PlutoSDR DVB-S2 streaming and MQTT control applications.
 
