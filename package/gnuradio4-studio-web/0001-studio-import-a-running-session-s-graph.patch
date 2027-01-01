@@ -1,0 +1,847 @@
+From: tezuka_fw
+Subject: [PATCH] studio: import a running session's graph into an editable tab
+
+Adds the client half of the /sessions/<id>/graph endpoint introduced in
+the gnuradio4-control-plane patch of the same series.
+
+Without this, a session brought up outside Studio -- which on these
+boards is the normal case, since S67gr4studio autostarts
+/boot/gr4/autostart.yaml through gr4cp-cli -- can only be observed, not
+edited. The sessions drawer gains "Open the flowgraph this session is
+running, in a new tab", which fetches the session's source graph and
+builds a document from it.
+
+Two things this has to get right, both of which cost silent failures
+when they drift:
+
+  - The imported document keeps the block instance names the YAML
+    declared (rx, rot, chan, demod, audiodec, deemph, speaker,
+    spectrum) as the editor node ids. The control plane keys each
+    managed stream descriptor by `block_instance_name`, and the binding
+    resolver joins that against the node's instance id, so a generated
+    id would resolve the audio panel to the block catalogue's default
+    endpoint instead of the session route -- a panel that looks live
+    and points at nothing.
+  - Running an untitled imported tab opens the Save As picker, so a
+    dismissed picker silently aborts the run. The run path now reports
+    a cancelled save instead of doing nothing.
+
+Upstream-status: not submitted
+
+Signed-off-by: tezuka_fw
+---
+diff --git a/src/app/run-save-feedback.test.ts b/src/app/run-save-feedback.test.ts
+new file mode 100644
+index 0000000..5059c4c
+--- /dev/null
++++ b/src/app/run-save-feedback.test.ts
+@@ -0,0 +1,20 @@
++import { describe, expect, it } from 'vitest';
++import { runAbortedStatusMessage } from './run-save-feedback';
++
++describe('runAbortedStatusMessage', () => {
++  it('explains the abort when the pre-run save was canceled', () => {
++    const message = runAbortedStatusMessage({ kind: 'canceled', message: 'Save As canceled.' });
++
++    expect(message).toMatch(/no session was created/i);
++  });
++
++  it('stays quiet on success', () => {
++    expect(runAbortedStatusMessage({ kind: 'success', value: {} })).toBeNull();
++  });
++
++  it('stays quiet for failures that already surfaced an error', () => {
++    for (const kind of ['failed_io', 'failed_validation', 'unsupported'] as const) {
++      expect(runAbortedStatusMessage({ kind, message: 'boom' })).toBeNull();
++    }
++  });
++});
+diff --git a/src/app/run-save-feedback.ts b/src/app/run-save-feedback.ts
+new file mode 100644
+index 0000000..461bc4a
+--- /dev/null
++++ b/src/app/run-save-feedback.ts
+@@ -0,0 +1,24 @@
++import type { PersistenceResult } from '../features/document-file/document-persistence-service';
++
++/**
++ * Run persists the document before it submits a graph, so a save that does
++ * not succeed aborts the run.
++ *
++ * `saveTab` already reports real failures through `lastError`, but it
++ * deliberately stays quiet on a *canceled* save -- dismissing a Save As
++ * picker is a normal thing to do and does not deserve an error. The run path
++ * then returns early with nothing set anywhere, so the button looks broken:
++ * no session, no request, no error, no explanation. An untitled tab always
++ * opens that picker (`isUntitled` alone forces the save), which makes the
++ * silent case the *common* one for any graph that was imported rather than
++ * authored and saved here.
++ *
++ * So: supply the missing line for a cancel, and stay quiet for the kinds
++ * that already produced an error of their own.
++ */
++export function runAbortedStatusMessage(result: PersistenceResult): string | null {
++  if (result.kind !== 'canceled') {
++    return null;
++  }
++  return 'Run canceled: the document was not saved, so no session was created. Save the graph, then press Run.';
++}
+diff --git a/src/app/studio-page.tsx b/src/app/studio-page.tsx
+index e21ebd8..e3a643e 100644
+--- a/src/app/studio-page.tsx
++++ b/src/app/studio-page.tsx
+@@ -48,6 +48,9 @@ import { useEditorStore } from '../features/graph-editor/store/editorStore';
+ import { getVirtualRoutingBlockDetails } from '../features/graph-editor/model/virtual-routing';
+ import { InspectorPanel } from '../features/inspector/inspector-panel';
+ import { GlobalSessionsDrawer } from '../features/runtime-session/components/global-sessions-drawer';
++import { getSessionGraph } from '../lib/api/session-graph';
++import { flowgraphSourceToDocument } from '../features/graph-document/model/from-flowgraph-source';
++import { editorGraphFromDocument } from '../features/graph-document/model/toEditor';
+ import { resolveCurrentSessionStudioBindingView } from '../features/runtime-session/model/runtime-binding-resolution';
+ import { useRuntimeSessionStore } from '../features/runtime-session/store/runtimeSessionStore';
+ import { setBlockSettings } from '../lib/api/block-settings';
+@@ -91,6 +94,7 @@ import {
+ } from '../features/application/runtime/display-application-launch';
+ import { SidePanelToggleButton } from '../components/side-panel-toggle-button';
+ import { getStudioShellGridTemplate } from './side-panel-layout';
++import { runAbortedStatusMessage } from './run-save-feedback';
+ 
+ type ConnectionStatus = 'idle' | 'loading' | 'connected' | 'error';
+ type CenterViewMode = 'graph' | 'variables' | 'workspace' | 'application';
+@@ -1085,6 +1089,45 @@ export function StudioPage() {
+     setLastStatusMessage(`New tab: ${tab.document.displayName}`);
+   };
+ 
++  /**
++   * Open the graph a session is actually running, in a new tab.
++   *
++   * A session created outside Studio -- gr4cp-cli, an autostart hook -- is
++   * otherwise invisible here: linking it to a tab attaches runtime controls
++   * but leaves the canvas empty, because the canvas comes from the document
++   * and the document was never in the browser. The control plane keeps the
++   * source it was handed, so this reconstructs a document from it.
++   *
++   * The result is deliberately an untitled, unsaved tab. It is a *view* of
++   * what is running, reconstructed without layout (the source has no
++   * coordinates), so it must not look like the authored document it came
++   * from and must not silently overwrite one.
++   */
++  const handleImportSessionGraph = async (sessionId: string) => {
++    setLastError(null);
++    setLastStatusMessage(null);
++
++    try {
++      const { grc, name } = await getSessionGraph(sessionId);
++      const snapshot = editorGraphFromDocument(flowgraphSourceToDocument(grc, name));
++      const identity = createUntitledDocumentIdentity(capabilities);
++      const newTab = createTab({
++        snapshot,
++        document: { ...identity, displayName: `${name}.gr4s`, isDirty: true },
++      });
++      ensureTabContext(newTab.id);
++      setRuntimeActiveTab(newTab.id);
++      replaceEditorFromTabSnapshot(newTab.id, newTab.snapshot);
++      setLastStatusMessage(
++        `Imported ${snapshot.nodes.length} blocks from ${name}. Layout is generated; the running session is unchanged.`,
++      );
++    } catch (error) {
++      setLastError(
++        `Could not import the session graph: ${error instanceof Error ? error.message : String(error)}`,
++      );
++    }
++  };
++
+   const handleNewCommand = () => {
+     handleCreateTab();
+   };
+@@ -1302,6 +1345,10 @@ export function StudioPage() {
+       if (saveResult.kind !== 'success') {
+         displayLaunchWindowRef.current?.close();
+         displayLaunchWindowRef.current = null;
++        const abortMessage = runAbortedStatusMessage(saveResult);
++        if (abortMessage) {
++          setLastStatusMessage(abortMessage);
++        }
+         return;
+       }
+     }
+@@ -1758,6 +1805,7 @@ export function StudioPage() {
+       <BackendConsoleDrawer />
+ 
+       <GlobalSessionsDrawer
++        onImportGraph={handleImportSessionGraph}
+         open={isSessionsDrawerOpen}
+         onClose={() => setIsSessionsDrawerOpen(false)}
+         onJumpToTab={setActiveTab}
+diff --git a/src/features/graph-document/model/from-flowgraph-source.submission.test.ts b/src/features/graph-document/model/from-flowgraph-source.submission.test.ts
+new file mode 100644
+index 0000000..92ca942
+--- /dev/null
++++ b/src/features/graph-document/model/from-flowgraph-source.submission.test.ts
+@@ -0,0 +1,139 @@
++/**
++ * Import -> submit, end to end.
++ *
++ * The unit tests next to this one check that a flowgraph source becomes a
++ * sensible document. That is not the property that matters in practice: what
++ * matters is that running the imported document produces a session whose
++ * managed streams can be *found again*.
++ *
++ * The join key is the block instance name. The control plane keys each
++ * stream descriptor by it (`block_instance_name`), and
++ * `resolveCurrentSessionStudioBindingView` matches that against the Studio
++ * node's instance id. Those two come from opposite ends of the pipeline, so
++ * nothing in either half fails if they drift apart -- the binding just falls
++ * back to the block catalogue's default endpoint, which looks like a working
++ * panel pointed at nothing. This test pins the names across the whole path.
++ *
++ * The source below is the FM receiver that runs on the FISHBall 7020 board,
++ * which is where the drift would have shown up.
++ */
++
++import { describe, expect, it } from 'vitest';
++import { flowgraphSourceToDocument } from './from-flowgraph-source';
++import { editorGraphFromDocument } from './toEditor';
++import { buildCurrentGraphSubmissionFromEditorSnapshot } from '../../runtime-submission/model/current-graph-submission';
++import type { EditorSnapshot } from '../../graph-tabs/store/graphTabsStore';
++
++const FM_RADIO_SOURCE = `
++blocks:
++  - id: gr::blocks::sdr::SoapySource<complex<float32>>
++    parameters:
++      name: rx
++      device: tezuka
++      device_parameter: "uri=local:"
++      sample_rate: 1200000.0
++      frequency: !!float64 [101400000]
++      gain_mode: true
++      max_chunk_size: 8192
++
++  - id: gr::blocks::math::Rotator<complex<float32>>
++    parameters:
++      name: rot
++      sample_rate: 1200000.0
++      frequency_shift: 0.0
++
++  - id: gr::blocks::filter::StagedDecimator<complex<float32>>
++    parameters:
++      name: chan
++      decimation: 5
++
++  - id: gr::blocks::analog::QuadratureDemod<float32>
++    parameters:
++      name: demod
++      gain: 0.5093
++
++  - id: gr::blocks::filter::StagedDecimator<float32>
++    parameters:
++      name: audiodec
++      decimation: 5
++
++  - id: gr::blocks::analog::FmDeemphasis<float32>
++    parameters:
++      name: deemph
++      sample_rate: 48000.0
++      tau: 0.00005
++
++  - id: gr::studio::StudioAudioSink<float32>
++    parameters:
++      name: speaker
++      sample_rate: 48000
++      channels: 1
++      frame_ms: 20
++      gain: 0.25
++      transport: websocket
++      payload_format: audio-float32-binary-v1
++
++  - id: gr::studio::StudioPowerSpectrumSink<complex<float32>>
++    parameters:
++      name: spectrum
++      fft_size: 1024
++      num_averages: 4
++      update_ms: 50
++      center_freq: 101400000.0
++      transport: websocket
++      payload_format: dataset-xy-json-v1
++
++connections:
++  - [rx, out, rot, in]
++  - [rot, out, chan, in]
++  - [rx, out, spectrum, in]
++  - [chan, out, demod, in]
++  - [demod, out, audiodec, in]
++  - [audiodec, out, deemph, in]
++  - [deemph, out, speaker, in]
++`;
++
++function submitImported(source: string): string {
++  const document = flowgraphSourceToDocument(source, 'fm-radio');
++  const snapshot = editorGraphFromDocument(document) as EditorSnapshot;
++  return buildCurrentGraphSubmissionFromEditorSnapshot(snapshot).content;
++}
++
++describe('imported flowgraph -> runtime submission', () => {
++  it('keeps every block instance name the source declared', () => {
++    const content = submitImported(FM_RADIO_SOURCE);
++
++    for (const name of ['rx', 'rot', 'chan', 'demod', 'audiodec', 'deemph', 'speaker', 'spectrum']) {
++      expect(content, `instance name "${name}" must survive import and submission`).toContain(`name: ${name}`);
++    }
++  });
++
++  it('keeps the stream declaration on both Studio sinks', () => {
++    // Without transport + payload_format in the submitted parameters the
++    // control plane derives no stream for the block at all, and the panel
++    // silently resolves to the catalogue default endpoint instead.
++    const content = submitImported(FM_RADIO_SOURCE);
++
++    expect(content).toContain('transport: websocket');
++    expect(content).toContain('payload_format: audio-float32-binary-v1');
++    expect(content).toContain('payload_format: dataset-xy-json-v1');
++  });
++
++  it('uses the instance name, not a generated id, as the node instance id', () => {
++    // `resolveCurrentSessionStudioBindingView` joins on the node's instance
++    // id, so it has to equal the name the runtime reports.
++    const document = flowgraphSourceToDocument(FM_RADIO_SOURCE, 'fm-radio');
++    const ids = document.graph.nodes.map((node) => node.id);
++
++    expect(ids).toContain('speaker');
++    expect(ids).toContain('spectrum');
++    expect(ids.some((id) => id.includes('gr__studio__'))).toBe(false);
++  });
++
++  it('preserves the signal path so the audio sink is still fed', () => {
++    const content = submitImported(FM_RADIO_SOURCE);
++
++    expect(content).toContain('[deemph, out, speaker, in]');
++    expect(content).toContain('[rx, out, spectrum, in]');
++  });
++});
+diff --git a/src/features/graph-document/model/from-flowgraph-source.test.ts b/src/features/graph-document/model/from-flowgraph-source.test.ts
+new file mode 100644
+index 0000000..9c78135
+--- /dev/null
++++ b/src/features/graph-document/model/from-flowgraph-source.test.ts
+@@ -0,0 +1,161 @@
++import { describe, expect, it } from 'vitest';
++import {
++  flowgraphSourceToDocument,
++  layoutNodes,
++  parseFlowgraphSource,
++  parseScalar,
++} from './from-flowgraph-source';
++import { parseGraphDocument } from './schema';
++
++// The receiver the board autostarts, trimmed but structurally identical:
++// a fan-out, GR4 type tags, a quoted value whose trailing colon would make
++// plain YAML read it as a mapping, and a comment containing a '#'.
++const FM = `# Broadcast FM receiver
++blocks:
++  - id: gr::blocks::sdr::SoapySource<complex<float32>>
++    parameters:
++      name: rx
++      device: tezuka
++      device_parameter: "uri=local:"
++      sample_rate: 1200000.0
++      frequency: !!float64 [101400000]
++      gain_mode: true
++      max_chunk_size: 8192
++
++  - id: gr::blocks::math::Rotator<complex<float32>>
++    parameters:
++      name: rot          # click-to-tune lives here
++      sample_rate: 1200000.0
++      frequency_shift: 0.0
++
++  - id: gr::studio::StudioAudioSink<float32>
++    parameters:
++      name: speaker
++      channels: 1
++
++  - id: gr::studio::StudioPowerSpectrumSink<complex<float32>>
++    parameters:
++      name: spectrum
++      persistence: true
++
++connections:
++  - [rx, out, rot, in]
++  - [rot, out, speaker, in]
++  - [rx, out, spectrum, in]
++`;
++
++describe('parseScalar', () => {
++  it('strips GR4 type tags and keeps the value', () => {
++    expect(parseScalar('!!float64 [101400000]')).toEqual([101400000]);
++    expect(parseScalar('!!uint32 8192')).toBe(8192);
++  });
++
++  it('keeps a quoted value whole, including a trailing colon', () => {
++    expect(parseScalar('"uri=local:"')).toBe('uri=local:');
++  });
++
++  it('distinguishes booleans, numbers and strings', () => {
++    expect(parseScalar('true')).toBe(true);
++    expect(parseScalar('1200000.0')).toBe(1200000);
++    expect(parseScalar('1.1e-4')).toBeCloseTo(0.00011);
++    expect(parseScalar('tezuka')).toBe('tezuka');
++    expect(parseScalar('')).toBeNull();
++  });
++});
++
++describe('parseFlowgraphSource', () => {
++  const parsed = parseFlowgraphSource(FM);
++
++  it('reads every block and names it from its parameters', () => {
++    expect(parsed.blocks.map((block) => block.name)).toEqual(['rx', 'rot', 'speaker', 'spectrum']);
++    expect(parsed.blocks[0].blockType).toBe('gr::blocks::sdr::SoapySource<complex<float32>>');
++  });
++
++  it('keeps parameter types', () => {
++    const rx = parsed.blocks[0].parameters;
++    expect(rx.frequency).toEqual([101400000]);
++    expect(rx.device_parameter).toBe('uri=local:');
++    expect(rx.gain_mode).toBe(true);
++    expect(rx.sample_rate).toBe(1200000);
++  });
++
++  it('ignores a trailing comment without eating the value', () => {
++    expect(parsed.blocks[1].name).toBe('rot');
++  });
++
++  it('reads connections with their ports', () => {
++    expect(parsed.connections).toHaveLength(3);
++    expect(parsed.connections[0]).toEqual({
++      source: 'rx', sourcePort: 'out', target: 'rot', targetPort: 'in',
++    });
++  });
++});
++
++describe('layoutNodes', () => {
++  it('places a node right of its deepest feeder and branches a fan-out', () => {
++    const positions = layoutNodes(parseFlowgraphSource(FM));
++    const rx = positions.get('rx')!;
++    const rot = positions.get('rot')!;
++    const speaker = positions.get('speaker')!;
++    const spectrum = positions.get('spectrum')!;
++    expect(rot.x).toBeGreaterThan(rx.x);
++    expect(speaker.x).toBeGreaterThan(rot.x);
++    // both consumers of rx sit one column along, on separate rows
++    expect(spectrum.x).toBe(rot.x);
++    expect(spectrum.y).not.toBe(rot.y);
++  });
++
++  it('terminates on a cycle', () => {
++    const cyclic = parseFlowgraphSource(`blocks:
++  - id: A
++    parameters:
++      name: a
++  - id: B
++    parameters:
++      name: b
++connections:
++  - [a, out, b, in]
++  - [b, out, a, in]
++`);
++    expect(() => layoutNodes(cyclic)).not.toThrow();
++  });
++});
++
++describe('flowgraphSourceToDocument', () => {
++  const doc = flowgraphSourceToDocument(FM, 'fm-radio');
++
++  it('produces a document the schema accepts', () => {
++    expect(() => parseGraphDocument(doc)).not.toThrow();
++  });
++
++  it('uses the block name as node id and drops it from parameters', () => {
++    const rx = doc.graph.nodes.find((node) => node.id === 'rx')!;
++    expect(rx.blockType).toBe('gr::blocks::sdr::SoapySource<complex<float32>>');
++    expect(rx.parameters).not.toHaveProperty('name');
++    expect(rx.parameters.device).toEqual({ kind: 'literal', value: 'tezuka' });
++    expect(rx.parameters.gain_mode).toEqual({ kind: 'literal', value: true });
++    // no array form exists in the document, so a vector round-trips as text
++    expect(rx.parameters.frequency).toEqual({ kind: 'literal', value: '[101400000]' });
++  });
++
++  it('keeps ports on the edges', () => {
++    expect(doc.graph.edges).toHaveLength(3);
++    expect(doc.graph.edges[0].source).toEqual({ nodeId: 'rx', portId: 'out' });
++    expect(doc.graph.edges[0].target).toEqual({ nodeId: 'rot', portId: 'in' });
++  });
++
++  it('drops an edge that names a block the graph does not contain', () => {
++    const doc2 = flowgraphSourceToDocument(`blocks:
++  - id: T
++    parameters:
++      name: only
++connections:
++  - [only, out, ghost, in]
++`, 'partial');
++    expect(doc2.graph.edges).toHaveLength(0);
++  });
++
++  it('refuses a source with no blocks', () => {
++    expect(() => flowgraphSourceToDocument('connections:\n', 'empty')).toThrow(/no blocks/);
++  });
++});
+diff --git a/src/features/graph-document/model/from-flowgraph-source.ts b/src/features/graph-document/model/from-flowgraph-source.ts
+new file mode 100644
+index 0000000..fbdf429
+--- /dev/null
++++ b/src/features/graph-document/model/from-flowgraph-source.ts
+@@ -0,0 +1,236 @@
++/**
++ * Flowgraph source -> GraphDocument.
++ *
++ * The control plane accepts a graph when a session is created and, since
++ * `GET /sessions/<id>/graph`, hands it back. That makes a session created
++ * outside Studio -- by gr4cp-cli, a script, an autostart hook -- openable
++ * here, which was previously impossible: Studio draws only from its own
++ * document, so such a session appeared as an empty canvas.
++ *
++ * Why a focused reader rather than a YAML dependency: GR4 does not emit
++ * plain YAML. Its PMT dialect carries explicit type tags -- `!!float64
++ * [99400000]`, `!!uint32 8192` -- that a general parser either rejects or
++ * silently turns into something else. The grammar actually used by a
++ * flowgraph is small (a block list, a parameter map per block, a connection
++ * list), so reading exactly that is both less code and more faithful than
++ * adapting a generic parser's tag handling.
++ *
++ * What is deliberately not reconstructed: layout. The source has no
++ * coordinates, so nodes are placed by longest-path depth. Re-importing a
++ * graph that was authored here will not restore the hand-placed positions;
++ * the `.gr4s` document remains the only thing that carries those.
++ */
++
++import { GRAPH_DOCUMENT_FORMAT, GRAPH_DOCUMENT_VERSION, type GraphDocument } from './types';
++
++export type FlowgraphParameterValue = string | number | boolean | null | FlowgraphParameterValue[];
++
++export type FlowgraphBlock = {
++  /** The registered block type, e.g. `gr::blocks::math::Rotator<complex<float32>>`. */
++  blockType: string;
++  /** `name` from the parameter map; unique within a graph and used as the node id. */
++  name: string;
++  parameters: Record<string, FlowgraphParameterValue>;
++};
++
++export type FlowgraphConnection = {
++  source: string;
++  sourcePort: string;
++  target: string;
++  targetPort: string;
++};
++
++export type ParsedFlowgraph = {
++  blocks: FlowgraphBlock[];
++  connections: FlowgraphConnection[];
++};
++
++const GR4_TYPE_TAG = /^!!(?:bool|u?int(?:8|16|32|64)|float(?:32|64)|complex(?:32|64)|str|null)\s*/;
++
++function stripComment(line: string): string {
++  // Only a comment that starts the line, or follows whitespace, is a comment:
++  // a '#' inside a quoted value is data.
++  let quote: string | null = null;
++  for (let i = 0; i < line.length; i++) {
++    const ch = line[i];
++    if (quote) {
++      if (ch === quote) quote = null;
++    } else if (ch === '"' || ch === "'") {
++      quote = ch;
++    } else if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
++      return line.slice(0, i);
++    }
++  }
++  return line;
++}
++
++function unquote(raw: string): string {
++  const value = raw.trim();
++  if (value.length >= 2 && (value[0] === '"' || value[0] === "'") && value[value.length - 1] === value[0]) {
++    return value.slice(1, -1);
++  }
++  return value;
++}
++
++export function parseScalar(raw: string): FlowgraphParameterValue {
++  const text = raw.trim().replace(GR4_TYPE_TAG, '').trim();
++  if (text === '') return null;
++  if (text.startsWith('[')) {
++    const inner = text.slice(1, text.endsWith(']') ? -1 : undefined);
++    if (inner.trim() === '') return [];
++    return inner.split(',').map((item) => parseScalar(item));
++  }
++  if (text === 'true' || text === 'false') return text === 'true';
++  if (text === 'null' || text === '~') return null;
++  const quoted = text[0] === '"' || text[0] === "'";
++  if (!quoted && /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text)) {
++    return Number(text);
++  }
++  return unquote(text);
++}
++
++export function parseFlowgraphSource(source: string): ParsedFlowgraph {
++  const blocks: FlowgraphBlock[] = [];
++  const connections: FlowgraphConnection[] = [];
++  let section: 'blocks' | 'connections' | null = null;
++  let current: { blockType: string; parameters: Record<string, FlowgraphParameterValue> } | null = null;
++  let inParameters = false;
++
++  const flush = () => {
++    if (!current) return;
++    const name = current.parameters.name;
++    blocks.push({
++      blockType: current.blockType,
++      name: typeof name === 'string' && name !== '' ? name : current.blockType,
++      parameters: current.parameters,
++    });
++    current = null;
++  };
++
++  for (const rawLine of source.split('\n')) {
++    const line = stripComment(rawLine.replace(/\t/g, '  ')).replace(/\s+$/, '');
++    if (line.trim() === '') continue;
++
++    if (/^blocks:\s*$/.test(line)) { flush(); section = 'blocks'; continue; }
++    if (/^connections:\s*$/.test(line)) { flush(); section = 'connections'; continue; }
++    if (/^[A-Za-z_][\w-]*:/.test(line)) { flush(); section = null; continue; }
++
++    if (section === 'blocks') {
++      const start = line.match(/^\s*-\s*id:\s*(.+)$/);
++      if (start) {
++        flush();
++        current = { blockType: unquote(start[1]), parameters: {} };
++        inParameters = false;
++        continue;
++      }
++      if (!current) continue;
++      if (/^\s*parameters:\s*$/.test(line)) { inParameters = true; continue; }
++      const entry = line.match(/^\s*([^:\s][^:]*):\s*(.*)$/);
++      if (entry && inParameters) {
++        current.parameters[entry[1].trim()] = parseScalar(entry[2]);
++      }
++      continue;
++    }
++
++    if (section === 'connections') {
++      const edge = line.match(/^\s*-\s*\[([^\]]*)\]/);
++      if (!edge) continue;
++      const parts = edge[1].split(',').map((part) => unquote(part));
++      if (parts.length >= 4) {
++        connections.push({ source: parts[0], sourcePort: parts[1], target: parts[2], targetPort: parts[3] });
++      } else if (parts.length === 2) {
++        connections.push({ source: parts[0], sourcePort: 'out', target: parts[1], targetPort: 'in' });
++      }
++    }
++  }
++  flush();
++
++  return { blocks, connections };
++}
++
++const COLUMN_WIDTH = 260;
++const ROW_HEIGHT = 140;
++
++/**
++ * Longest-path layering. A node sits one column to the right of its deepest
++ * feeder, so a fan-out renders as parallel branches instead of a pile. A
++ * cycle cannot extend a path further than the node count, which is what
++ * bounds the loop.
++ */
++export function layoutNodes(parsed: ParsedFlowgraph): Map<string, { x: number; y: number }> {
++  const depth = new Map<string, number>(parsed.blocks.map((block) => [block.name, 0]));
++  for (let pass = 0; pass < parsed.blocks.length; pass++) {
++    let changed = false;
++    for (const edge of parsed.connections) {
++      const from = depth.get(edge.source);
++      const to = depth.get(edge.target);
++      if (from === undefined || to === undefined) continue;
++      if (to < from + 1) { depth.set(edge.target, from + 1); changed = true; }
++    }
++    if (!changed) break;
++  }
++
++  const rows = new Map<number, number>();
++  const positions = new Map<string, { x: number; y: number }>();
++  for (const block of parsed.blocks) {
++    const column = depth.get(block.name) ?? 0;
++    const row = rows.get(column) ?? 0;
++    rows.set(column, row + 1);
++    positions.set(block.name, { x: 80 + column * COLUMN_WIDTH, y: 80 + row * ROW_HEIGHT });
++  }
++  return positions;
++}
++
++/**
++ * A document parameter is an ExpressionBinding holding a JSON *primitive*;
++ * there is no array form. Studio already shows a vector setting as bracket
++ * text -- that is what a FLOAT64_VECTOR field contains in the properties
++ * dialog -- so a vector is rendered back to that text rather than dropped.
++ * Re-submitting the document therefore reproduces the original source.
++ */
++function toLiteral(value: FlowgraphParameterValue): { kind: 'literal'; value: string | number | boolean | null } {
++  if (Array.isArray(value)) {
++    return { kind: 'literal', value: `[${value.map((item) => String(item ?? '')).join(', ')}]` };
++  }
++  return { kind: 'literal', value };
++}
++
++export function flowgraphSourceToDocument(source: string, name: string): GraphDocument {
++  const parsed = parseFlowgraphSource(source);
++  if (parsed.blocks.length === 0) {
++    throw new Error('flowgraph source contains no blocks');
++  }
++  const positions = layoutNodes(parsed);
++  const known = new Set(parsed.blocks.map((block) => block.name));
++
++  return {
++    format: GRAPH_DOCUMENT_FORMAT,
++    version: GRAPH_DOCUMENT_VERSION,
++    metadata: { name },
++    graph: {
++      nodes: parsed.blocks.map((block) => {
++        const { name: _ignored, ...rest } = block.parameters;
++        const parameters: Record<string, ReturnType<typeof toLiteral>> = {};
++        for (const [key, value] of Object.entries(rest)) {
++          parameters[key] = toLiteral(value);
++        }
++        return {
++          id: block.name,
++          blockType: block.blockType,
++          title: block.name,
++          position: positions.get(block.name) ?? { x: 80, y: 80 },
++          parameters,
++        };
++      }),
++      // Connections naming a block that is not in the list would produce an
++      // edge dangling off nothing, so they are dropped rather than imported.
++      edges: parsed.connections
++        .filter((edge) => known.has(edge.source) && known.has(edge.target))
++        .map((edge, index) => ({
++          id: `edge-${index}-${edge.source}-${edge.target}`,
++          source: { nodeId: edge.source, portId: edge.sourcePort },
++          target: { nodeId: edge.target, portId: edge.targetPort },
++        })),
++    },
++  } as GraphDocument;
++}
+diff --git a/src/features/runtime-session/components/global-sessions-drawer.tsx b/src/features/runtime-session/components/global-sessions-drawer.tsx
+index 96c7c2d..91d0ef0 100644
+--- a/src/features/runtime-session/components/global-sessions-drawer.tsx
++++ b/src/features/runtime-session/components/global-sessions-drawer.tsx
+@@ -6,9 +6,11 @@ type GlobalSessionsDrawerProps = {
+   onClose: () => void;
+   onJumpToTab: (tabId: string) => void;
+   activeTabId: string | null;
++  /** Open the graph this session is running, in a new tab. */
++  onImportGraph: (sessionId: string) => void | Promise<void>;
+ };
+ 
+-export function GlobalSessionsDrawer({ open, onClose, onJumpToTab, activeTabId }: GlobalSessionsDrawerProps) {
++export function GlobalSessionsDrawer({ open, onClose, onJumpToTab, activeTabId, onImportGraph }: GlobalSessionsDrawerProps) {
+   const sessions = useRuntimeSessionStore((state) => state.sessions);
+   const refreshSessionList = useRuntimeSessionStore((state) => state.refreshSessionList);
+   const startSessionById = useRuntimeSessionStore((state) => state.startSessionById);
+@@ -124,6 +126,16 @@ export function GlobalSessionsDrawer({ open, onClose, onJumpToTab, activeTabId }
+                           ? 'Move To Active Tab'
+                           : 'Link To Active Tab'}
+                     </button>
++                    <button
++                      type="button"
++                      onClick={() => {
++                        void onImportGraph(session.id);
++                      }}
++                      className="col-span-3 rounded border border-emerald-700/70 bg-emerald-900/25 px-2 py-1 text-emerald-200 hover:bg-emerald-800/40"
++                      title="Open the flowgraph this session is running, in a new tab"
++                    >
++                      Import Graph To New Tab
++                    </button>
+                     <button
+                       type="button"
+                       onClick={() => {
+diff --git a/src/lib/api/session-graph.test.ts b/src/lib/api/session-graph.test.ts
+new file mode 100644
+index 0000000..2be079d
+--- /dev/null
++++ b/src/lib/api/session-graph.test.ts
+@@ -0,0 +1,33 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { getSessionGraph } from './session-graph';
++
++afterEach(() => { vi.unstubAllGlobals(); });
++
++function stubFetch(body: unknown, ok = true, status = 200) {
++  const fetchMock = vi.fn().mockResolvedValue({
++    ok, status, headers: new Headers({ 'content-type': 'application/json' }),
++    json: async () => body, text: async () => JSON.stringify(body),
++  });
++  vi.stubGlobal('fetch', fetchMock);
++  return fetchMock;
++}
++
++describe('getSessionGraph', () => {
++  it('requests the encoded session id under the app api prefix', async () => {
++    const fetchMock = stubFetch({ id: 'sess 1', name: 'fm', grc: 'blocks:\n' });
++    await getSessionGraph('sess 1');
++    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/sessions/sess%201/graph');
++  });
++
++  it('returns the source', async () => {
++    stubFetch({ id: 'sess_1', name: 'autostart', grc: 'blocks:\n  - id: X\n' });
++    await expect(getSessionGraph('sess_1')).resolves.toEqual({
++      id: 'sess_1', name: 'autostart', grc: 'blocks:\n  - id: X\n',
++    });
++  });
++
++  it('rejects a payload without source rather than inventing an empty graph', async () => {
++    stubFetch({ id: 'sess_1', name: 'autostart' });
++    await expect(getSessionGraph('sess_1')).rejects.toThrow(/no source/);
++  });
++});
+diff --git a/src/lib/api/session-graph.ts b/src/lib/api/session-graph.ts
+new file mode 100644
+index 0000000..f8f3cf0
+--- /dev/null
++++ b/src/lib/api/session-graph.ts
+@@ -0,0 +1,39 @@
++import { ApiClientError, jsonRequest } from './client';
++
++export type SessionGraph = {
++  id: string;
++  name: string;
++  /** Flowgraph source the session was created from. */
++  grc: string;
++};
++
++/**
++ * Fetch the graph a session is running.
++ *
++ * Requires `GET /sessions/<id>/graph`, which older control planes do not
++ * serve -- they accept a graph at create time and never return it. A 404
++ * from this route is therefore indistinguishable from an unknown session id
++ * and callers should treat the feature as unavailable rather than reporting
++ * a broken session.
++ */
++export async function getSessionGraph(sessionId: string): Promise<SessionGraph> {
++  const payload = await jsonRequest<unknown>({
++    path: `/sessions/${encodeURIComponent(sessionId)}/graph`,
++    method: 'GET',
++  });
++
++  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
++    throw new ApiClientError('Session graph API schema mismatch (get-session-graph)', 'PARSE');
++  }
++
++  const { id, name, grc } = payload as { id?: unknown; name?: unknown; grc?: unknown };
++  if (typeof grc !== 'string') {
++    throw new ApiClientError('Session graph API returned no source (get-session-graph.grc)', 'PARSE');
++  }
++
++  return {
++    id: typeof id === 'string' ? id : sessionId,
++    name: typeof name === 'string' ? name : sessionId,
++    grc,
++  };
++}

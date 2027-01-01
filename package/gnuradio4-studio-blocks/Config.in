@@ -1,0 +1,29 @@
+config BR2_PACKAGE_GNURADIO4_STUDIO_BLOCKS
+	bool "gnuradio4-studio-blocks"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_14
+	depends on !BR2_STATIC_LIBS # gnuradio4-blocks -> soapy-sdr
+	select BR2_PACKAGE_GNURADIO4_BLOCKS
+	select BR2_PACKAGE_CPP_HTTPLIB
+	select BR2_PACKAGE_OPENSSL
+	help
+	  GNU Radio 4 Studio sink blocks: the gr::studio::* visualisation
+	  sinks the Studio frontend plots. StudioPowerSpectrumSink is the
+	  one that does phosphor persistence rendering; the others are the
+	  waterfall, time series, 2D series, image, scalar, status, audio
+	  and dataset sinks.
+
+	  Without this package the block catalogue a board serves has no
+	  gr::studio::* entry at all, so the Studio frontend can draw
+	  nothing from a flowgraph running on that board.
+
+	  The plugin is large (tens of MB): each sink is instantiated for
+	  every supported sample type. It is placed on the SD card next to
+	  the rest of GR4, never in the ramdisk rootfs.
+
+	  https://github.com/gnuradio/gnuradio4-studio
+
+comment "gnuradio4-studio-blocks needs a toolchain w/ C++23 support (gcc >= 14), threads, C++, dynamic library"
+	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_HAS_THREADS \
+		|| !BR2_TOOLCHAIN_GCC_AT_LEAST_14 || BR2_STATIC_LIBS

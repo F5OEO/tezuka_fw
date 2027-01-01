@@ -1,0 +1,109 @@
+# Broadcast FM receiver: the board's own AD9361 to 48 kHz mono audio, which
+# StudioAudioSink publishes as a managed WebSocket stream.
+#
+# Copy (or symlink) this file to /boot/gr4/autostart.yaml and S67gr4studio
+# creates and starts it on every boot. Edit `frequency` to change station.
+#
+# Rates are chosen so the decimation is exact: 1.2 MHz / 5 = 240 kHz / 5 =
+# 48 kHz. 1.2 MS/s is ample for a 200 kHz FM channel and is roughly half the
+# filter work of 2.4 MS/s, which is what lets this board keep up in real
+# time -- at 2.4 MS/s it manages about 83%.
+#
+# Two YAML details that are easy to get wrong, both rejected only at session
+# prepare time with a type error from Settings.cpp:
+#   - device_parameter must be quoted; the trailing colon in uri=local: makes
+#     YAML read it as a mapping otherwise.
+#   - frequency is a vector<double> and needs GR4's explicit !!float64 tag,
+#     or it arrives as a Tensor<value> and is refused.
+#
+# QuadratureDemod's gain is rate dependent: sample_rate / (2*pi*deviation) =
+# 240000 / (2*pi*75000) = 0.5093. Change the decimation and it must change.
+#
+# tau is 50 us, the European de-emphasis; North America uses 75 us.
+
+blocks:
+  - id: gr::blocks::sdr::SoapySource<complex<float32>>
+    parameters:
+      name: rx
+      device: tezuka
+      device_parameter: "uri=local:"
+      sample_rate: 1200000.0
+      frequency: !!float64 [99400000]
+      gain_mode: true
+      max_chunk_size: 8192
+      max_overflow_count: 0
+      max_time_out_us: 50000
+  # Click-to-tune lives here. The SDR's own `frequency` is a vector<double>
+  # and the control plane refuses arrays, so the LO cannot be moved from a
+  # UI. This rotator can: `frequency shift` is a plain float, so it takes a
+  # live scalar write and costs one complex multiply per sample. Shifting by
+  # -offset brings a station that sits offset Hz from the LO down to DC,
+  # where the channel filter below keeps it and discards its neighbours.
+  # Reach is +-600 kHz, i.e. half the 1.2 MS/s span. Note the setting names
+  # are frequency_shift and sample_rate: the block spells its display names
+  # with spaces, but the reflected field names are what the API takes.
+  - id: gr::blocks::math::Rotator<complex<float32>>
+    parameters:
+      name: rot
+      sample_rate: 1200000.0
+      frequency_shift: 0.0
+
+  - id: gr::blocks::filter::StagedDecimator<complex<float32>>
+    parameters:
+      name: chan
+      decimation: 5
+  - id: gr::blocks::analog::QuadratureDemod<float32>
+    parameters:
+      name: demod
+      gain: 0.5093
+  - id: gr::blocks::filter::StagedDecimator<float32>
+    parameters:
+      name: audiodec
+      decimation: 5
+  - id: gr::blocks::analog::FmDeemphasis<float32>
+    parameters:
+      name: deemph
+      sample_rate: 48000.0
+      tau: 0.00005
+  - id: gr::studio::StudioAudioSink<float32>
+    parameters:
+      name: speaker
+      transport: websocket
+      payload_format: audio-float32-binary-v1
+      sample_rate: 48000
+      channels: 1
+      frame_ms: 20
+      # QuadratureDemod maps +-75 kHz deviation to +-1.0, so a strong local
+      # station arrives at full scale and the sink's clip clamps it into
+      # distortion: 101.4 MHz here measured peak 1.000 / rms 0.832 at gain 1.
+      # 0.25 leaves headroom. Unlike frequency this is a scalar, so it can be
+      # changed on a running session:
+      #   curl -X POST -H 'Content-Type: application/json' -d '{"gain":0.4}' \
+      #     'http://127.0.0.1:8081/sessions/<id>/blocks/speaker/settings?mode=immediate'
+      gain: 0.25
+  # Fans out from the same source as the demodulator: one SoapySource feeding
+  # two consumers. update_ms 50 (20 fps) rather than the 10 ms default keeps
+  # the FFT off the audio chain's back -- this is a dual-core Zynq-7020 and
+  # the demodulator must stay ahead of real time.
+  - id: gr::studio::StudioPowerSpectrumSink<complex<float32>>
+    parameters:
+      name: spectrum
+      transport: websocket
+      payload_format: dataset-xy-json-v1
+      sample_rate: 1200000.0
+      center_freq: 101400000.0
+      fft_size: 1024
+      num_averages: 4
+      window: BlackmanHarris
+      output_in_db: true
+      persistence: true
+      update_ms: 50
+
+connections:
+  - [rx, out, rot, in]
+  - [rot, out, chan, in]
+  - [rx, out, spectrum, in]
+  - [chan, out, demod, in]
+  - [demod, out, audiodec, in]
+  - [audiodec, out, deemph, in]
+  - [deemph, out, speaker, in]
