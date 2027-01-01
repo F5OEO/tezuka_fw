@@ -15,7 +15,11 @@ PLUTO_STREAM_LICENSE = GPL-2.0+
 
 # Runtime & build dependencies
 # (adjust names to match what is actually available in your Buildroot tree)
+<<<<<<< HEAD
 PLUTO_STREAM_DEPENDENCIES = libiio mosquitto libgse ne10 libwebsockets libopenssl civetwebws
+=======
+PLUTO_STREAM_DEPENDENCIES = libiio mosquitto libgse tezuka_ne10 libwebsockets libopenssl
+>>>>>>> 365206c (Add package tezuka_ne10)
 
 # ---- Generic-package build steps ------------------------------------------
 
