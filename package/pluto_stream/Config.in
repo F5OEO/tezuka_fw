@@ -8,6 +8,7 @@ config BR2_PACKAGE_PLUTO_STREAM
 	select BR2_PACKAGE_NE10
 	select BR2_PACKAGE_CIVETWEBWS
 	select BR2_PACKAGE_CIVETWEBWS_LIB
+
 	help
 	  PlutoSDR DVB-S2 streaming and MQTT control applications.
 
